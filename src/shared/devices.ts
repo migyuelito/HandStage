@@ -134,10 +134,10 @@ export function generateTablet(p: Preset, opts: TabletOptions = {}): { group: st
     name: "Stylus", type: "stylus", parentId: group.id,
     follow: { enabled: true, source: "pen", rangeX: w / 2, rangeY: h / 2, rotate: 0, invertX: false, invertY: false, tilt: 0.5, pressure: 3 },
   });
-  addComponent(p, {
+  const pen = addComponent(p, {
     name: "Pen", type: "pen", parentId: stylus.id, assetId: art.pen ?? null, rotation: 20,
-    // art hangs above the nib and leans around it
-    y: -45, pivotY: 45,
+    // origin = pivot = the nib: the art (centred 45 px above) hangs above it and leans around it
+    pivotY: 45,
     label: art.pen ? null : normalizeLabel({ text: "", style: "keycap", width: 12, height: 90 }),
   });
   addComponent(p, {
@@ -147,7 +147,8 @@ export function generateTablet(p: Preset, opts: TabletOptions = {}): { group: st
     label: art.nib ? null : normalizeLabel({ text: "", style: "keycap", width: 8, height: 8 }),
   });
   addComponent(p, {
-    name: "Barrel button", type: "pen button", parentId: stylus.id, x: 4, y: -40,
+    // on the pen, so it leans with it
+    name: "Barrel button", type: "pen button", parentId: pen.id, x: 6, y: -40,
     bind: { kind: "penButton", button: "barrel" },
     press: normalizePress({ keepImage: true, scale: 0.85, transitionMs: 40 }),
     label: normalizeLabel({ text: "", style: "keycap", width: 6, height: 12 }),
