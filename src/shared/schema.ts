@@ -2,7 +2,7 @@
 // through these so missing or wrong-typed fields never crash the renderer.
 
 import type {
-  Anchor, ArtSet, Asset, Component, DeviceBind, HandDef, KeyGroup, Library, Mapping, MouseConfig, PartLabel, Pose, Preset, PressState, RouteRule, RouteWhen, Trigger, View,
+  Anchor, ArtSet, Asset, Clip, ClipKey, Component, DeviceBind, HandDef, KeyGroup, Library, Mapping, MouseConfig, PartLabel, Pose, Preset, PressState, RouteRule, RouteWhen, Trigger, View,
 } from "./types";
 import { repairParents } from "./rig";
 
@@ -28,6 +28,7 @@ export function normalizeTrigger(t: any): Trigger {
     case "mouseAny": return { type: "mouseAny" };
     case "mouseMove": return { type: "mouseMove" };
     case "manual": return { type: "manual" };
+    case "hand": return { type: "hand", handId: str(o.handId), anchorId: str(o.anchorId), state: o.state === "at" ? "at" : "moving" };
     default: return { type: "manual" };
   }
 }
@@ -45,6 +46,7 @@ export function normalizeMapping(m: any): Mapping {
     trigger: normalizeTrigger(o.trigger),
     componentId: str(o.componentId) || str(o.layerId), // v1 mappings targeted layers
     poseId: strOrNull(o.poseId),
+    clipId: strOrNull(o.clipId),
     artSetId: strOrNull(o.artSetId),
     assetId: strOrNull(o.assetId),
     keepImage: bool(o.keepImage, false),
@@ -250,6 +252,33 @@ export function normalizeHand(h: any): HandDef {
   };
 }
 
+export function normalizeClip(c: any): Clip {
+  const o = obj(c);
+  const durationMs = num(o.durationMs, 1000, 16, 600000);
+  return {
+    id: str(o.id) || uid(), name: str(o.name, "Animation"), durationMs,
+    loop: bool(o.loop, false), idle: bool(o.idle, false),
+    blend: o.blend === "override" ? "override" : "add",
+    priority: num(o.priority, 0, -1000, 1000),
+    tracks: arr(o.tracks).map((t: any) => {
+      const to = obj(t);
+      return {
+        componentId: str(to.componentId),
+        keys: arr(to.keys).map((k: any) => {
+          const ko = obj(k);
+          const key: ClipKey = {
+            t: num(ko.t, 0, 0, durationMs), dx: num(ko.dx, 0), dy: num(ko.dy, 0), rotation: num(ko.rotation, 0, -3600, 3600),
+            scale: num(ko.scale, 1, 0.01, 20), opacity: num(ko.opacity, 1, 0, 1),
+            easing: ["linear", "ease-out", "ease-in-out", "overshoot"].includes(ko.easing) ? ko.easing : "ease-in-out",
+          };
+          if (ko.assetId === null || typeof ko.assetId === "string") key.assetId = ko.assetId;
+          return key;
+        }).sort((a, b) => a.t - b.t),
+      };
+    }).filter((t) => t.componentId),
+  };
+}
+
 export function normalizeGroup(g: any): KeyGroup {
   const o = obj(g);
   return { id: str(o.id) || uid(), name: str(o.name, "Group"), color: str(o.color, "#7C6CF2"), keys: arr<string>(o.keys).filter((k) => typeof k === "string"), zone: bool(o.zone, false) };
@@ -301,6 +330,7 @@ export function normalizePreset(p: any): Preset {
     components: normalizeComponents(o.components),
     poses: arr(o.poses).map(normalizePose),
     hands: arr(o.hands).map(normalizeHand),
+    clips: arr(o.clips).map(normalizeClip),
     groups: arr(o.groups).map(normalizeGroup),
     mappings: arr(o.mappings).map(normalizeMapping),
     animation: { speed: num(obj(o.animation).speed, 1, 0.1, 5) },
@@ -324,6 +354,7 @@ export function normalizeView(v: any, isActive: boolean, fallbackCanvas = { widt
     mappings: arr(o.mappings).map(normalizeMapping),
     poses: arr(o.poses).map(normalizePose),
     hands: arr(o.hands).map(normalizeHand),
+    clips: arr(o.clips).map(normalizeClip),
   };
 }
 
@@ -360,7 +391,9 @@ export function normalizeLibrary(l: any): Library {
 /** Problems that would make a mapping do nothing — shown in the mapping editor and diagnostics. */
 export function mappingProblems(m: Mapping, p: Preset, lib: Library): string[] {
   const out: string[] = [];
-  if (m.poseId) {
+  if (m.clipId) {
+    if (!p.clips.some((c) => c.id === m.clipId)) out.push("Animation no longer exists");
+  } else if (m.poseId) {
     const pose = p.poses.find((x) => x.id === m.poseId);
     if (!pose) out.push("Pose no longer exists");
     else if (pose.entries.some((e) => !p.components.some((c) => c.id === e.componentId))) out.push("Pose moves a part that no longer exists");

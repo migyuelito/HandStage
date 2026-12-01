@@ -356,11 +356,17 @@ export class Renderer {
       // A routed hand's root takes its position from the hand state machine.
       const hp = this.engine.handPose(c.id);
       const cc = hp ? { ...c, x: hp.x, y: hp.y, rotation: hp.rotation, scaleX: hp.scaleX, scaleY: hp.scaleY } : c;
-      const w = worldOf(cc, parent, pw, { dx: v.cur.dx + v.fx, dy: v.cur.dy + v.fy, rotation: v.cur.rotation + fRot, scale: v.cur.scale });
+      // animation clips add their motion on top (children follow); opacity multiplies down the tree
+      const cd = this.engine.clipDelta(c.id);
+      const w = worldOf(cc, parent, pw, {
+        dx: v.cur.dx + v.fx + (cd?.dx ?? 0), dy: v.cur.dy + v.fy + (cd?.dy ?? 0),
+        rotation: v.cur.rotation + fRot + (cd?.rotation ?? 0), scale: v.cur.scale * (cd?.scale ?? 1),
+      });
+      if (cd) w.opacity *= cd.opacity;
       worlds.set(c.id, w);
 
-      v.base.setAsset(res.base.assetId, res.base.start, res.base.loop, now);
-      v.base.place(cssTransform(w, c.pivotX, c.pivotY), res.base.visible, w.opacity, i * 3);
+      v.base.setAsset(cd?.assetId !== undefined ? this.engine.swap(cd.assetId) : res.base.assetId, res.base.start, res.base.loop, now);
+      v.base.place(cssTransform(w, c.pivotX, c.pivotY), cd?.assetId !== undefined ? cd.assetId !== null : res.base.visible, w.opacity, i * 3);
       this.placeLabel(c, v, w, i * 3 + 2, now);
       if (v.base.tick(now)) more = true;
 

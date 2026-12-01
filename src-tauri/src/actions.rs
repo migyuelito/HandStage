@@ -143,7 +143,7 @@ fn flip(state: &Shared, f: impl FnOnce(&mut crate::state::Settings) -> &mut bool
 }
 
 /// Keys of a preset that belong to a view's rig. Must match `VIEW_KEYS` in src/shared/types.ts.
-const VIEW_KEYS: [&str; 5] = ["components", "mappings", "canvas", "poses", "hands"];
+const VIEW_KEYS: [&str; 6] = ["components", "mappings", "canvas", "poses", "hands", "clips"];
 
 /// Makes `target` the active view: the current top-level rig is stored in the
 /// current view's entry and the target's stored rig moves to the top level.
@@ -235,12 +235,13 @@ mod tests {
             "views": [{ "id": "top", "name": "Top", "kind": "top" },
                       { "id": "front", "name": "Front", "kind": "front", "canvas": { "width": 1920, "height": 1080 },
                         "components": [{ "id": "f-hand" }], "mappings": [{ "id": "fm", "trigger": { "type": "key", "key": "KeyF" } }],
-                        "poses": [{ "id": "front-pose" }], "hands": [{ "id": "front-hand" }] }],
+                        "poses": [{ "id": "front-pose" }], "hands": [{ "id": "front-hand" }], "clips": [{ "id": "front-clip" }] }],
             "canvas": { "width": 1000, "height": 560 },
             "components": [{ "id": "t-hand" }],
             "mappings": [{ "id": "tm", "trigger": { "type": "key", "key": "KeyT" } }],
             "poses": [{ "id": "top-pose" }],
             "hands": [{ "id": "top-hand" }],
+            "clips": [{ "id": "top-clip" }],
         })
     }
 
@@ -262,6 +263,7 @@ mod tests {
         assert_eq!(p["canvas"], original["canvas"]);
         assert_eq!(p["poses"], original["poses"]);
         assert_eq!(p["hands"], original["hands"], "hands travel with their view");
+        assert_eq!(p["clips"], original["clips"], "animations travel with their view");
         assert_eq!(p["views"][1]["components"][0]["id"], "f-hand");
     }
 

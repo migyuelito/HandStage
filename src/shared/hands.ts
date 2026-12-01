@@ -34,6 +34,9 @@ export class HandController {
   pose: HandPose;
   target: string;
   override: string | null = null;
+  private isMoving = false;
+  /** True while travelling between anchors. */
+  get moving(): boolean { return this.isMoving; }
   private from: HandPose;
   private to: HandPose;
   private t0 = 0;
@@ -129,6 +132,7 @@ export class HandController {
       scaleX: lerp(this.from.scaleX, this.to.scaleX, e), scaleY: lerp(this.from.scaleY, this.to.scaleY, e),
     };
     const moving = t < 1;
+    this.isMoving = moving;
     const waitingReturn = !active.length && !this.override && this.def.returnAfterMs > 0 && this.target !== this.def.homeAnchorId;
     return moving || !!this.pending || waitingReturn || active.length > 0;
   }

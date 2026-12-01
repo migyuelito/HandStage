@@ -58,6 +58,7 @@ export function deleteSubtree(p: Preset, id: string): number {
   const ids = new Set([id, ...descendants(indexRig(p.components), id)]);
   p.components = p.components.filter((c) => !ids.has(c.id));
   for (const pose of p.poses) pose.entries = pose.entries.filter((e) => !ids.has(e.componentId));
+  for (const clip of p.clips) clip.tracks = clip.tracks.filter((t) => !ids.has(t.componentId));
   const before = p.mappings.length;
   p.mappings = p.mappings.filter((m) => !ids.has(m.componentId));
   return before - p.mappings.length;

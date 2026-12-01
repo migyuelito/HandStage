@@ -62,7 +62,7 @@ Visual zone editor on the keyboard canvas (multi-select, colour, hand), import/e
 "Generate keyboard" (key components bound to physical codes, layout-independent), per-key art/label/colour/pressed state; mouse rig template (body, buttons, wheel, side buttons, lighting); double-click trigger; mouse idle animation; mouse reacts with no hand present.
 *Acceptance:* 104-key rig with no mappings shows per-key presses; frame time under 2 ms with 10 keys held.
 
-### P6 · Animation editor ⬜
+### P6 · Animation editor ✅ (Phase 6, 2026-11-30)
 Keyframe clips (tracks per component property, easing per key, loop/one-shot, priority, triggers), timeline UI with scrub/preview, export with presets. The existing frame editor is kept.
 *Acceptance:* a clip runs identically in preview and OBS; interrupting a clip respects priority.
 

@@ -61,6 +61,9 @@ See HANDSTAGE_TEST_PLAN.md › Phase 4 results: 76 TS + 18 Rust tests (hand stat
 ## Phase 5 — keyboard and mouse component rigging
 See HANDSTAGE_TEST_PLAN.md › Phase 5 results: 88 TS + 19 Rust tests, generators driven through the UI (104 keys + 8 mouse parts), simultaneous input, and input-to-render timing in a real DOM (median 0.2 ms with 124 parts).
 
+## Phase 6 — advanced animation
+See HANDSTAGE_TEST_PLAN.md › Phase 6 results: 102 TS + 19 Rust tests (sampling, one-shot/hold/loop/idle, simultaneous animations, fades, override vs add blending, coexistence with mappings, hand-routing triggers, editor preview, pose sequences) and the Animation Editor driven through the UI with a measured playback curve.
+
 ## Not verified automatically
 
 These were implemented and compile and type-check, but were not driven end-to-end in the native window:

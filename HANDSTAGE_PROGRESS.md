@@ -1,6 +1,23 @@
 # HandStage — Progress
 
-Last updated: 2026-11-30 · **Phase 5 (Keyboard and mouse component rigging): complete, awaiting review.** Phase 4 approved and committed (`e64a3ec`).
+Last updated: 2026-11-30 · **Phase 6 (Advanced animation): complete, awaiting review.** Phase 5 approved and committed (`d53d2be`).
+
+## Phase 6 — completed ✅
+| Item | Where | Verified by |
+|---|---|---|
+| Clips: per-view keyframed animations of any parts (tracks), loop, idle, duration, add/override blending, priority | `types.ts` (`Clip`, `ClipTrack`, `ClipKey`), `schema.ts`, `VIEW_KEYS` (TS + Rust) | unit tests |
+| Sampling: rest → eased keys → hold; per-key easing; opacity; stepped image keys | `clips.ts` | unit tests |
+| Playback: idle, one-shot (clip length), while held (loop / hold last frame), toggle; fade in/out from the mapping's transition; simultaneous plays; override vs add blending | `engine.ts` (`updatePlays`, `clipDelta`) | unit tests |
+| Renderer: clip motion added per part (children follow), opacity down the tree, image swaps | `renderer.ts` | UI playback measurement |
+| Triggers: any existing trigger via mappings (`clipId` target) + new hand-routing trigger (moving to / at an anchor) | `types.ts`, `engine.ts`, `Mapping.tsx` | unit tests |
+| Animation Editor: clip list/settings, part tracks, timeline (click to key, drag to retime, scrub), key editor, pose insertion (pose sequences), rest keys, preview play/pause/stop, assign to input, duplicate/delete | `AnimationEditor.tsx` | UI flow |
+| Consistency: deleting parts prunes their tracks; duplicating a view copies its clips | `rigOps.ts`, `views.ts` | — |
+
+**Phase 6 known issues:** keys are relative motion (not absolute positions); image keys switch instantly; idle animations keep the overlay rendering every frame. Release exe not rebuilt (your build was running). No regressions: all earlier tests pass.
+
+---
+
+## Phase 5 (approved)
 
 ## Phase 5 — completed ✅
 | Item | Where | Verified by |
@@ -98,7 +115,7 @@ Phase 1 covered roadmap P0 (rig foundation) plus the core of P1 (component edito
 Stream-safe mode · context menus · simple/advanced toggle · pivot drag handle on canvas · multi-select · copy/paste between presets.
 
 ## Not started (later phases, unchanged)
-Keyframe animation editor (P6) · rig export extras (P7) · device abstraction (P8).
+Rig export extras (P7) · device abstraction (P8).
 
 ## Bugs / issues
 | # | Severity | Status | Issue |
@@ -113,7 +130,7 @@ Keyframe animation editor (P6) · rig export extras (P7) · device abstraction (
 None found. All 30 pre-existing tests pass unchanged in meaning (engine tests were ported to component ids). The renderer comparison against the previous commit matched to the pixel, and hotkeys, overlay connection and live config work end to end.
 
 ## Testing status
-88 TypeScript tests (engine 19, rig 15, rig operations 7, views 7, poses 9, hands 19, devices 12) · 19 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
+102 TypeScript tests (engine 19, rig 15, rig operations 7, views 7, poses 9, hands 19, devices 12, clips 14) · 19 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
 
 ## Known limitations (new this phase)
 Transforms compose without shear; attachment points carry position only (no rotation); art-less groups show their canvas box only when selected. Full list in docs/LIMITATIONS.md.

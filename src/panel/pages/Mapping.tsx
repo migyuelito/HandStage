@@ -22,6 +22,7 @@ export function triggerLabel(t: Trigger, p: Preset): string {
     case "mouseAny": return "Any mouse button";
     case "mouseMove": return "Mouse moving";
     case "manual": return "Manual / hotkey";
+    case "hand": { const h = p.hands.find((x) => x.id === t.handId); return `${h?.name ?? "Hand"} ${t.state === "at" ? "at" : "moving to"} ${h?.anchors.find((a) => a.id === t.anchorId)?.name ?? "?"}`; }
   }
 }
 
@@ -35,6 +36,7 @@ const TRIGGER_TYPES: { value: Trigger["type"]; label: string }[] = [
   { value: "wheel", label: "Scroll wheel" },
   { value: "mouseMove", label: "Mouse movement" },
   { value: "manual", label: "Manual / hotkey / button" },
+  { value: "hand", label: "Hand routing (moving to / at an anchor)" },
 ];
 
 function defaultTrigger(type: Trigger["type"], p: Preset): Trigger {
@@ -43,6 +45,7 @@ function defaultTrigger(type: Trigger["type"], p: Preset): Trigger {
     case "combo": return { type, keys: [] };
     case "group": return { type, groupId: p.groups[0]?.id ?? "" };
     case "mouse": return { type, button: "left" };
+    case "hand": return { type, handId: p.hands[0]?.id ?? "", anchorId: p.hands[0]?.anchors[1]?.id ?? p.hands[0]?.anchors[0]?.id ?? "", state: "moving" };
     case "wheel": return { type, dir: "down" };
     default: return { type } as Trigger;
   }
@@ -114,7 +117,7 @@ export function MappingPage() {
                   <span className="map-arrow">→</span>
                   <span className="map-target">
                     <strong>{m.name}</strong>
-                    <span className="hint">{m.poseId ? `Pose: ${preset.poses.find((x) => x.id === m.poseId)?.name ?? "?"}` : rigIdx.byId.has(m.componentId) ? componentPath(rigIdx, m.componentId) : "?"} · {m.mode} · {m.behavior} · P{m.priority}</span>
+                    <span className="hint">{m.clipId ? `Animation: ${preset.clips.find((x) => x.id === m.clipId)?.name ?? "?"}` : m.poseId ? `Pose: ${preset.poses.find((x) => x.id === m.poseId)?.name ?? "?"}` : rigIdx.byId.has(m.componentId) ? componentPath(rigIdx, m.componentId) : "?"} · {m.mode} · {m.behavior} · P{m.priority}</span>
                   </span>
                   {problems.length > 0 && <AlertTriangle size={15} className="warn-icon" />}
                 </button>
@@ -184,6 +187,12 @@ function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m
                 options={[{ value: "any", label: "Any direction" }, { value: "up", label: "Up" }, { value: "down", label: "Down" }, { value: "left", label: "Tilt left" }, { value: "right", label: "Tilt right" }]} />
             </Field>
           )}
+          {t.type === "hand" && (
+            <Field label="When the hand…">
+              <Select value={`${t.handId}/${t.anchorId}/${t.state}`} onChange={(v) => { const [handId, anchorId, state] = v.split("/"); update((x) => { x.trigger = { type: "hand", handId, anchorId, state: state as "moving" | "at" }; }); }}
+                options={preset.hands.flatMap((h) => h.anchors.flatMap((a) => [{ value: `${h.id}/${a.id}/moving`, label: `${h.name} is moving to ${a.name}` }, { value: `${h.id}/${a.id}/at`, label: `${h.name} is at ${a.name}` }]))} />
+            </Field>
+          )}
           {t.type === "manual" && <div className="hint">Fire it from the Dashboard, the Live Preview, or a hotkey (Hotkeys → “Trigger custom animation”).</div>}
           {t.type === "anyKey" && <div className="hint">Reacts to any tracked key, even unmapped ones (they stay anonymous).</div>}
         </div>
@@ -193,10 +202,15 @@ function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m
         <h4>Show…</h4>
         <div className="grid2">
           <Field label="Target">
-            <Select value={m.poseId ? "pose" : "component"} onChange={(v) => update((x) => { x.poseId = v === "pose" ? (preset.poses[0]?.id ?? null) : null; })}
-              options={[{ value: "component", label: "One part" }, { value: "pose", label: `A pose (many parts)${preset.poses.length ? "" : " — none yet"}` }]} />
+            <Select value={m.clipId ? "clip" : m.poseId ? "pose" : "component"} onChange={(v) => update((x) => { x.poseId = v === "pose" ? (preset.poses[0]?.id ?? null) : null; x.clipId = v === "clip" ? (preset.clips[0]?.id ?? null) : null; if (v === "clip" && x.behavior === "oneshot") x.duration = 0; })}
+              options={[{ value: "component", label: "One part" }, { value: "pose", label: `A pose (many parts)${preset.poses.length ? "" : " — none yet"}` }, { value: "clip", label: `An animation${preset.clips.length ? "" : " — none yet"}` }]} />
           </Field>
-          {m.poseId !== null ? (
+          {m.clipId !== null ? (
+            <Field label="Animation" hint="Create animations in the Animation Editor">
+              <Select value={m.clipId} onChange={(id) => update((x) => { x.clipId = id; })}
+                options={preset.clips.map((c) => ({ value: c.id, label: `${c.name} (${(c.durationMs / 1000).toFixed(2)} s${c.loop ? ", loop" : ""})` }))} />
+            </Field>
+          ) : m.poseId !== null ? (
             <Field label="Pose" hint="Create poses in the Rig Editor (Save as pose)">
               <Select value={m.poseId} onChange={(id) => update((x) => { x.poseId = id; })}
                 options={preset.poses.map((p) => ({ value: p.id, label: `${p.name} (${p.entries.length} parts)` }))} />
@@ -207,11 +221,11 @@ function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m
                 options={[{ value: "", label: "Choose…" }, ...componentOptions(preset.components)]} />
             </Field>
           )}
-          <Field label="How">
+          {m.clipId === null && <Field label="How">
             <Select value={m.mode} onChange={(v) => update((x) => { x.mode = v; })}
               options={[{ value: "replace", label: "Replace (highest priority wins)" }, { value: "overlay", label: "Overlay image on top" }, { value: "additive", label: "Add motion on top" }]} />
-          </Field>
-          {m.poseId === null && m.mode !== "additive" && (
+          </Field>}
+          {m.poseId === null && m.clipId === null && m.mode !== "additive" && (
             <Field label="Artwork">
               {m.mode === "replace" && m.keepImage ? (
                 <div className="hint">Keeps the current image (only moves/rotates/scales it).</div>
@@ -221,9 +235,10 @@ function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m
             </Field>
           )}
         </div>
+        {m.clipId !== null && <div className="hint">While held loops (or holds the last frame) · Play once plays the whole animation (Duration 0 = its length) · Toggle loops until pressed again. Transition fades it in and out.</div>}
         {m.poseId !== null && <div className="hint">The pose decides each part's motion and art; priority and timing below still apply per part.</div>}
         {m.mode === "additive" && <div className="hint">Adds this offset / rotation / scale on top of whatever the part currently shows — stack small motions (a finger tap on a moving hand).</div>}
-        {m.poseId === null && m.mode === "replace" && <Toggle label="Keep current image, just animate it" hint="Use offset / rotation / scale below to move the existing art (e.g. a hand reaching for a key)." checked={m.keepImage} onChange={(v) => update((x) => { x.keepImage = v; })} />}
+        {m.poseId === null && m.clipId === null && m.mode === "replace" && <Toggle label="Keep current image, just animate it" hint="Use offset / rotation / scale below to move the existing art (e.g. a hand reaching for a key)." checked={m.keepImage} onChange={(v) => update((x) => { x.keepImage = v; })} />}
       </div>
 
       <div className="editor-section">
@@ -250,7 +265,7 @@ function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m
         </div>
       </div>
 
-      {m.poseId === null && <div className="editor-section">
+      {m.poseId === null && m.clipId === null && <div className="editor-section">
         <h4>Move / rotate / scale while active</h4>
         <div className="grid4">
           <Field label="Offset X"><NumberInput value={m.offsetX} suffix="px" onChange={(v) => update((x) => { x.offsetX = v; })} /></Field>
@@ -260,7 +275,7 @@ function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m
         </div>
       </div>}
 
-      {m.behavior === "hold" && m.mode === "replace" && m.poseId === null && (
+      {m.behavior === "hold" && m.mode === "replace" && m.poseId === null && m.clipId === null && (
         <div className="editor-section">
           <h4>On release (optional)</h4>
           <div className="grid2">

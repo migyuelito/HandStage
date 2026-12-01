@@ -14,7 +14,9 @@ export type Trigger =
   | { type: "wheel"; dir: WheelDir | "any" }
   | { type: "mouseAny" }
   | { type: "mouseMove" }
-  | { type: "manual" };
+  | { type: "manual" }
+  /** Device routing: a hand travelling to ("moving") or resting at ("at") an anchor. */
+  | { type: "hand"; handId: string; anchorId: string; state: "moving" | "at" };
 
 export type Easing = "ease-out" | "linear" | "ease-in-out" | "overshoot";
 /**
@@ -35,6 +37,8 @@ export interface Mapping {
   componentId: string;
   /** Apply a whole pose (many parts at once) instead of one component. */
   poseId: string | null;
+  /** Play an animation clip instead of changing one component. */
+  clipId: string | null;
   /** Only active while this art set is selected (null = every art set). */
   artSetId: string | null;
   /** Image to show. null + replace = hide the layer (unless keepImage). */
@@ -251,6 +255,38 @@ export interface Pose {
   entries: PoseEntry[];
 }
 
+/** One keyframe: motion (relative to the part's state) at a time, eased in from the previous key. */
+export interface ClipKey {
+  t: number;
+  dx: number;
+  dy: number;
+  rotation: number;
+  scale: number;
+  opacity: number;
+  /** Swap the part's image from this key on (null = hide, undefined = no change). */
+  assetId?: string | null;
+  easing: Easing;
+}
+
+export interface ClipTrack {
+  componentId: string;
+  keys: ClipKey[];
+}
+
+/** A timed animation of any number of parts. */
+export interface Clip {
+  id: string;
+  name: string;
+  durationMs: number;
+  loop: boolean;
+  /** Idle animations play all the time (breathing, bobbing, blinking). */
+  idle: boolean;
+  /** add: motion stacks with everything else · override: highest-priority override clip wins per part. */
+  blend: "add" | "override";
+  priority: number;
+  tracks: ClipTrack[];
+}
+
 export type ViewKind = "top" | "front" | "custom";
 
 /**
@@ -270,6 +306,7 @@ export interface View {
   mappings?: Mapping[];
   poses?: Pose[];
   hands?: HandDef[];
+  clips?: Clip[];
 }
 
 export interface ViewTransition {
@@ -278,7 +315,7 @@ export interface ViewTransition {
 }
 
 /** Preset keys that belong to a view's rig (swapped on view change). */
-export const VIEW_KEYS = ["components", "mappings", "canvas", "poses", "hands"] as const;
+export const VIEW_KEYS = ["components", "mappings", "canvas", "poses", "hands", "clips"] as const;
 
 export interface Preset {
   id: string;
@@ -299,6 +336,8 @@ export interface Preset {
   poses: Pose[];
   /** Hands of the active view (device routing). */
   hands: HandDef[];
+  /** Animation clips of the active view. */
+  clips: Clip[];
   animation: { speed: number };
   mouse: MouseConfig;
 }

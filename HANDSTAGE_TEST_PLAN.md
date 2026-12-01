@@ -132,6 +132,16 @@ Full run of all suites; e2e smoke; OBS check (real OBS if installed, otherwise C
 | Responsiveness (real DOM, 124 parts) | input → rendered: median 0.2 ms, p95 0.3 ms, max 1.3 ms over 150 events |
 | Not verified | desktop run with real hooks (your release build was running for your testing); release exe/installer not rebuilt for the same reason |
 
+## Phase 6 results (2026-11-30)
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | **102/102 pass** (+14 clips: sampling from rest / eased keys / held last key; stepped image keys; loop vs clamp; per-key easing; idle clips always play and loop; one-shot plays once for the clip length; two keys play two finger animations at once; held combo loops and stacks with the idle clip; fade in/out frozen at the stop frame; override priority per part with additive still stacking; clips coexist with mappings on the same part; hand routing "moving to" trigger starts and stops a clip; editor preview frozen at a time; editing helpers: key replace, pose sequence baking, rest keys, duplicate, delete with mappings) |
+| `cargo test --lib` | **19/19 pass** (view swap now also carries clips) |
+| `tsc`, app + frontend build | pass |
+| UI (browser, dev shim) | new animation; part track added with a rest key; clicking the lane added a key at 500 ms; editing rotate 30 / move −20 showed in the preview frozen at the playhead (rotate 30°, y 380→360); playback from 0 measured 0→1→6→19→28→30° over 0.5 s then held; "Assign to input…" opened Input Mapping with the animation target |
+| Not verified | desktop run with real hooks and release rebuild (your release build was running for your testing) |
+
 ## Acceptance criteria per phase
 
 Defined in `HANDSTAGE_ROADMAP.md`; a phase is done only when its listed tests exist and pass, and the previous suites stay green.

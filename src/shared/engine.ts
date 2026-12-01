@@ -12,7 +12,8 @@
 // Art sets swap asset ids at the very end, so one mapping works for every set.
 
 import { HandController, type HandPose } from "./hands";
-import type { Asset, Easing, InputEvent, Library, LiveSettings, Mapping, Preset, Trigger } from "./types";
+import { clipTime, sampleTrack, type ClipSample } from "./clips";
+import type { Asset, Clip, ClipTrack, Easing, InputEvent, Library, LiveSettings, Mapping, Preset, Trigger } from "./types";
 
 export interface MappingRuntime {
   cond: boolean;      // trigger condition currently true
@@ -20,6 +21,8 @@ export interface MappingRuntime {
   until: number;      // active until (one-shots, minimum display, pulses)
   toggled: boolean;
   releaseUntil: number;
+  /** When a held trigger was last released (for clip fade-out). */
+  releasedAt: number;
 }
 
 export interface ResolvedSprite {
@@ -40,6 +43,8 @@ export interface ResolvedLayer {
   base: ResolvedSprite;
   overlays: ResolvedSprite[];
 }
+
+interface Play { elapsed: number; weight: number; priority: number; start: number }
 
 /** One thing that can change a component: a direct mapping, or one part of a pose. */
 interface Contribution {
@@ -65,7 +70,7 @@ export function bindMappings(p: Preset): Mapping[] {
       : b.kind === "mouse" ? (b.button === "any" ? { type: "mouseAny" } : { type: "mouse", button: b.button })
       : { type: "wheel", dir: b.dir };
     out.push({
-      id: `bind:${c.id}`, name: `${c.name} (bound)`, enabled: true, trigger, componentId: c.id, poseId: null, artSetId: null,
+      id: `bind:${c.id}`, name: `${c.name} (bound)`, enabled: true, trigger, componentId: c.id, poseId: null, clipId: null, artSetId: null,
       assetId: pr.assetId, keepImage: pr.mode === "replace" && pr.keepImage, mode: pr.mode,
       behavior: b.kind === "wheel" ? "oneshot" : "hold", duration: b.kind === "wheel" ? p.mouse.scrollMs : 0,
       priority: pr.priority, loop: true, offsetX: pr.dx, offsetY: pr.dy, rotate: pr.rotation, scale: pr.scale,
@@ -92,6 +97,14 @@ export class Engine {
   pos: { x: number; y: number } | null = null;
   /** The preset's mappings plus those generated from bound parts. */
   mappings: Mapping[] = [];
+  clips = new Map<string, Clip>();
+  /** componentId -> tracks that animate it. */
+  private clipTracks = new Map<string, { clip: Clip; track: ClipTrack }[]>();
+  /** Clips playing this frame (idle, triggered, fading, preview). */
+  private plays = new Map<string, Play[]>();
+  private idleStart = 0;
+  /** Editor preview: play a clip (optionally frozen at a time) in this engine only. */
+  previewClip: { clipId: string; start: number; at: number | null } | null = null;
   /** Last press/release time per key and last mouse activity (used by hand routing). */
   keyTimes = new Map<string, number>();
   lastMouseActivity = -Infinity;
@@ -120,6 +133,7 @@ export class Engine {
     // Parts bound to a key / mouse button / wheel behave like mappings of their own.
     this.mappings = [...preset.mappings, ...bindMappings(preset)];
     for (const m of [...this.mappings].sort((a, b) => a.priority - b.priority)) {
+      if (m.clipId) continue; // clips are played by updatePlays/clipDelta
       if (m.poseId) {
         for (const e of poses.get(m.poseId)?.entries ?? []) {
           add(e.componentId, { m, fromPose: true, assetId: e.assetId, keepImage: e.keepImage, offsetX: e.dx, offsetY: e.dy, rotate: e.rotation, scale: e.scale });
@@ -129,8 +143,15 @@ export class Engine {
       }
     }
     if (changedPreset) this.rt.clear();
+    this.clips = new Map((preset.clips ?? []).map((c) => [c.id, c]));
+    this.clipTracks = new Map();
+    for (const c of preset.clips ?? []) for (const tr of c.tracks) {
+      if (!this.clipTracks.has(tr.componentId)) this.clipTracks.set(tr.componentId, []);
+      this.clipTracks.get(tr.componentId)!.push({ clip: c, track: tr });
+    }
     // Hands: keep state across edits of the same view; a new view/preset starts at home.
     const handsKey = `${preset.id}/${preset.activeViewId}`;
+    if (handsKey !== this.handsKey) this.idleStart = now; // idle animations restart with a new view/preset
     const old = handsKey === this.handsKey ? this.hands : new Map<string, HandController>();
     this.handsKey = handsKey;
     this.hands = new Map((preset.hands ?? []).map((h) => {
@@ -147,7 +168,7 @@ export class Engine {
   private runtime(id: string): MappingRuntime {
     let r = this.rt.get(id);
     if (!r) {
-      r = { cond: false, since: 0, until: 0, toggled: false, releaseUntil: 0 };
+      r = { cond: false, since: 0, until: 0, toggled: false, releaseUntil: 0, releasedAt: -Infinity };
       this.rt.set(id, r);
     }
     return r;
@@ -224,6 +245,10 @@ export class Engine {
       case "anyKey": return this.anyCount > 0 || this.keys.size > 0;
       case "mouse": return this.buttons.has(t.button);
       case "mouseAny": return this.buttons.size > 0;
+      case "hand": {
+        const h = this.hands.get(t.handId);
+        return !!h && h.target === t.anchorId && (t.state === "moving" ? h.moving : !h.moving);
+      }
       case "mouseMove": return now - this.lastMove < (this.preset?.mouse.idleMs ?? 300);
       default: return false; // wheel + manual are impulses
     }
@@ -235,6 +260,8 @@ export class Engine {
   }
 
   private oneShotLength(m: Mapping): number {
+    const clip = m.clipId ? this.clips.get(m.clipId) : undefined;
+    if (clip) return (m.duration > 0 ? m.duration : clip.durationMs) / this.speed();
     if (m.duration > 0) return m.duration / this.speed();
     const a = m.assetId ? this.assets.get(m.assetId) : undefined;
     if (a && a.kind !== "image") return (a.frameCount / Math.max(0.1, a.fps)) * 1000 / this.speed();
@@ -252,6 +279,7 @@ export class Engine {
   }
 
   private fall(m: Mapping, r: MappingRuntime, now: number) {
+    r.releasedAt = now;
     if (m.behavior === "hold") {
       r.until = Math.max(r.until, r.since + this.minDisplay(m));
       if (m.releaseAssetId) r.releaseUntil = Math.max(now, r.until) + m.releaseMs / this.speed();
@@ -295,6 +323,66 @@ export class Engine {
     this.handsBusy = false;
     const inp = { keys: this.keys, keyTimes: this.keyTimes, groupKeys: this.groupKeys, mouseButtonsDown: this.buttons.size > 0, lastMouse: this.lastMouseActivity };
     for (const h of this.hands.values()) if (h.update(now, inp)) this.handsBusy = true;
+    this.updatePlays(now);
+  }
+
+  /** Which clips are playing right now, from when, and how strongly (fade in/out). */
+  private updatePlays(now: number) {
+    const plays = new Map<string, Play[]>();
+    const add = (clipId: string, p: Play) => { if (!plays.has(clipId)) plays.set(clipId, []); plays.get(clipId)!.push(p); };
+    const speed = this.speed();
+    for (const c of this.clips.values()) if (c.idle) add(c.id, { elapsed: (now - this.idleStart) * speed, weight: 1, priority: c.priority, start: this.idleStart });
+    for (const m of this.mappings) {
+      if (!m.clipId || !m.enabled || !this.clips.has(m.clipId)) continue;
+      const r = this.rt.get(m.id);
+      if (!r) continue;
+      const fade = this.live.animationsEnabled ? m.transitionMs : 0;
+      const clip = this.clips.get(m.clipId)!;
+      if (this.isActive(m, now)) {
+        add(m.clipId, { elapsed: (now - r.since) * speed, weight: fade > 0 ? Math.min(1, (now - r.since) / fade) : 1, priority: m.priority + clip.priority, start: r.since });
+        continue;
+      }
+      // fading out: hold the frame at the moment it stopped
+      const stopped = m.behavior === "oneshot" ? r.until : r.releasedAt;
+      if (fade > 0 && Number.isFinite(stopped) && stopped > r.since && now < stopped + fade) {
+        add(m.clipId, { elapsed: (stopped - r.since) * speed, weight: 1 - (now - stopped) / fade, priority: m.priority + clip.priority, start: r.since });
+      }
+    }
+    const pv = this.previewClip;
+    if (pv && this.clips.has(pv.clipId)) add(pv.clipId, { elapsed: pv.at ?? (now - pv.start) * speed, weight: 1, priority: 1e6, start: pv.start });
+    this.plays = plays;
+  }
+
+  /**
+   * Combined clip motion for one part. "add" clips are summed (weighted by
+   * their fade); among "override" clips touching the part the highest
+   * priority wins. The image comes from the strongest play that sets one.
+   */
+  clipDelta(componentId: string): ClipSample | null {
+    const tracks = this.clipTracks.get(componentId);
+    if (!tracks || !this.plays.size) return null;
+    let dx = 0, dy = 0, rotation = 0, scale = 1, opacity = 1, any = false;
+    let over: { s: ClipSample; w: number; prio: number; start: number } | null = null;
+    let asset: { id: string | null; prio: number } | undefined;
+    for (const { clip, track } of tracks) {
+      for (const p of this.plays.get(clip.id) ?? []) {
+        const smp = sampleTrack(track, clipTime(clip, p.elapsed));
+        any = true;
+        if (smp.assetId !== undefined && (!asset || p.priority >= asset.prio)) asset = { id: smp.assetId, prio: p.priority };
+        if (clip.blend === "override") {
+          if (!over || p.priority > over.prio || (p.priority === over.prio && p.start > over.start)) over = { s: smp, w: p.weight, prio: p.priority, start: p.start };
+          continue;
+        }
+        dx += smp.dx * p.weight; dy += smp.dy * p.weight; rotation += smp.rotation * p.weight;
+        scale *= 1 + (smp.scale - 1) * p.weight; opacity *= 1 + (smp.opacity - 1) * p.weight;
+      }
+    }
+    if (!any) return null;
+    if (over) {
+      dx += over.s.dx * over.w; dy += over.s.dy * over.w; rotation += over.s.rotation * over.w;
+      scale *= 1 + (over.s.scale - 1) * over.w; opacity *= 1 + (over.s.opacity - 1) * over.w;
+    }
+    return { dx, dy, rotation, scale, opacity, assetId: asset?.id };
   }
 
   private handsBusy = false;
@@ -413,6 +501,7 @@ export class Engine {
     if (now - this.lastMove < (this.preset.mouse.idleMs ?? 300) + 50) return true;
     for (const r of this.rt.values()) if (r.until > now || r.releaseUntil > now) return true;
     if (this.handsBusy) return true;
+    if (this.plays.size) return true;
     return false;
   }
 

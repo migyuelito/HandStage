@@ -84,7 +84,8 @@ Format: **Decision** · Reasoning · Alternatives · Consequences. Status: *Prop
 - **Why:** it protects against accidental edits in the UI; the overlay is already read-only.
 - **Consequences:** a setting + one context flag the editors check; live toggles stay enabled.
 
-### D-013 · Keyframe clips for transform animation, alongside image frames · *Proposed*
+### D-013 · Keyframe clips for transform animation, alongside image frames · *Accepted, implemented (Phase 6)*
+- **Implementation notes:** clips are per-view (`VIEW_KEYS` in TS + Rust). A track per part holds keys of additive motion (dx, dy, rotation, scale, opacity, optional stepped image). Mappings target a clip with `clipId`; the engine computes the playing clips each frame (idle, triggered, fading out, editor preview) and each part asks `clipDelta`. Blend "add" sums weighted motion; "override" picks the highest priority per part. Pose sequences are baked into keys. A new `hand` trigger (moving to / at an anchor) lets routing start animations.
 - **Why:** the spec asks for animation without image frames (finger taps, wiggles, idle bobbing).
 - **Consequences:** a small timeline editor; clips play through the same resolver as states (priority-aware).
 

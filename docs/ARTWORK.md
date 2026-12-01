@@ -73,7 +73,18 @@ You can animate a whole-hand image, or build a hand from separate parts (palm, f
 - **Use a pose:** in Input Mapping set **Target → A pose**. Map W to "Index pressing", E to "Middle pressing"… Holding several keys poses several fingers at once; releasing one only relaxes that finger. Priority still decides per part when two poses move the same finger.
 - **Add motion on top** (mapping mode) adds an offset/rotation/scale over whatever the part shows, e.g. a small tap on a finger that is already posed.
 
-## 8. Keyboard and mouse made of parts
+## 8. Animations (Animation Editor)
+
+- **New** creates an animation. **+ Add part track** picks the parts it moves (a finger, a joint, the whole hand group, a key, the mouse…). Moving a group also moves everything attached to it.
+- **Click a track lane** to add a keyframe at that time, then set its motion: move, rotate, scale, opacity, and optionally swap or hide the image from that key on. Each key eases in from the previous one (smooth, smooth stop, linear, bouncy). Drag keys to retime them; click the ruler to scrub.
+- **Insert pose at playhead** drops a saved pose onto the timeline (one key per posed part), so a sequence of poses becomes an animation. **Rest keys** returns every part to rest at the playhead.
+- **Loop**, **Idle animation** (plays all the time: breathing, bobbing, blinking), **Duration** and **Blending** (add on top, or override where the highest priority wins per part) are per animation.
+- **Play** previews it in the editor only; OBS isn't affected.
+- **Assign to input…** creates a mapping that plays it: then pick a key, combo, group, mouse button, wheel, manual/hotkey or **Hand routing** trigger (e.g. "Right paw is moving to Keyboard"). Behaviour: *Play once* (Duration 0 = the animation's length), *While held* (loops, or holds the last frame), *Toggle*. The mapping's transition fades the animation in and out.
+
+Animations add their motion on top of mappings, poses, routing and each other, so pressing several keys plays several animations at once.
+
+## 9. Keyboard and mouse made of parts
 
 A single keyboard or mouse image keeps working. For a livelier rig:
 
@@ -83,7 +94,7 @@ A single keyboard or mouse image keeps working. For a livelier rig:
 - **Labels** (property panel → **Label**) put text on a part (key legends), either as text over your art or as a drawn keycap.
 - Generated parts are ordinary parts: move, restyle, re-bind or delete any of them.
 
-## 9. Hands that move between devices (Hands & Zones)
+## 10. Hands that move between devices (Hands & Zones)
 
 The mouse and the hand should be **separate parts** (the sample preset already does this). Then:
 
@@ -96,7 +107,7 @@ The mouse and the hand should be **separate parts** (the sample preset already d
 
 Equal-priority rules follow whichever device you used most recently. **Go** buttons and the hotkeys "Send a hand to an anchor…" / "Hand back to automatic…" override the rules live (in OBS too). Emergency stop, reset, and preset or view changes send hands home.
 
-## 10. Views (top-down, front-facing, custom)
+## 11. Views (top-down, front-facing, custom)
 
 A preset can hold several **views**. Each one is a separate rig: its own parts, artwork, positions, mappings and canvas size. HandStage never flips or re-uses one view's art to make another.
 
@@ -106,7 +117,7 @@ A preset can hold several **views**. Each one is a separate rig: its own parts, 
 - Themes, key groups, mouse calibration and hotkeys are shared by all views of a preset.
 - Each view can have its own canvas size; set your OBS source to the largest one, or keep the views the same size.
 
-## 11. Sharing
+## 12. Sharing
 
 **Presets → Export** creates a `.hspreset` file. With **Include artwork** on, every image the preset uses is packed inside. Anyone can import it via **Presets → Import**, or by dragging the file onto the window.
 
