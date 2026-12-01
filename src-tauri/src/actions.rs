@@ -130,7 +130,7 @@ fn flip(state: &Shared, f: impl FnOnce(&mut crate::state::Settings) -> &mut bool
 }
 
 /// Keys of a preset that belong to a view's rig. Must match `VIEW_KEYS` in src/shared/types.ts.
-const VIEW_KEYS: [&str; 3] = ["components", "mappings", "canvas"];
+const VIEW_KEYS: [&str; 4] = ["components", "mappings", "canvas", "poses"];
 
 /// Makes `target` the active view: the current top-level rig is stored in the
 /// current view's entry and the target's stored rig moves to the top level.
@@ -221,10 +221,12 @@ mod tests {
             "activeViewId": "top",
             "views": [{ "id": "top", "name": "Top", "kind": "top" },
                       { "id": "front", "name": "Front", "kind": "front", "canvas": { "width": 1920, "height": 1080 },
-                        "components": [{ "id": "f-hand" }], "mappings": [{ "id": "fm", "trigger": { "type": "key", "key": "KeyF" } }] }],
+                        "components": [{ "id": "f-hand" }], "mappings": [{ "id": "fm", "trigger": { "type": "key", "key": "KeyF" } }],
+                        "poses": [{ "id": "front-pose" }] }],
             "canvas": { "width": 1000, "height": 560 },
             "components": [{ "id": "t-hand" }],
             "mappings": [{ "id": "tm", "trigger": { "type": "key", "key": "KeyT" } }],
+            "poses": [{ "id": "top-pose" }],
         })
     }
 
@@ -236,6 +238,7 @@ mod tests {
         assert_eq!(p["activeViewId"], "front");
         assert_eq!(p["components"][0]["id"], "f-hand");
         assert_eq!(p["canvas"]["width"], 1920);
+        assert_eq!(p["poses"][0]["id"], "front-pose", "poses travel with their view");
         assert!(p["views"][1].get("components").is_none(), "active view keeps no stored copy");
         assert_eq!(p["views"][0]["components"][0]["id"], "t-hand");
         assert!(switch_view(&mut p, "top"));
@@ -243,6 +246,7 @@ mod tests {
         assert_eq!(p["components"], original["components"]);
         assert_eq!(p["mappings"], original["mappings"]);
         assert_eq!(p["canvas"], original["canvas"]);
+        assert_eq!(p["poses"], original["poses"]);
         assert_eq!(p["views"][1]["components"][0]["id"], "f-hand");
     }
 

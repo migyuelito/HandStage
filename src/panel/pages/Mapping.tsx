@@ -112,7 +112,7 @@ export function MappingPage() {
                   <span className="map-arrow">→</span>
                   <span className="map-target">
                     <strong>{m.name}</strong>
-                    <span className="hint">{rigIdx.byId.has(m.componentId) ? componentPath(rigIdx, m.componentId) : "?"} · {m.mode} · {m.behavior} · P{m.priority}</span>
+                    <span className="hint">{m.poseId ? `Pose: ${preset.poses.find((x) => x.id === m.poseId)?.name ?? "?"}` : rigIdx.byId.has(m.componentId) ? componentPath(rigIdx, m.componentId) : "?"} · {m.mode} · {m.behavior} · P{m.priority}</span>
                   </span>
                   {problems.length > 0 && <AlertTriangle size={15} className="warn-icon" />}
                 </button>
@@ -190,23 +190,38 @@ function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m
       <div className="editor-section">
         <h4>Show…</h4>
         <div className="grid2">
-          <Field label="Component" hint="Moving a part also moves everything attached to it">
-            <Select value={m.componentId} onChange={(id) => update((x) => { x.componentId = id; })}
-              options={[{ value: "", label: "Choose…" }, ...componentOptions(preset.components)]} />
+          <Field label="Target">
+            <Select value={m.poseId ? "pose" : "component"} onChange={(v) => update((x) => { x.poseId = v === "pose" ? (preset.poses[0]?.id ?? null) : null; })}
+              options={[{ value: "component", label: "One part" }, { value: "pose", label: `A pose (many parts)${preset.poses.length ? "" : " — none yet"}` }]} />
           </Field>
+          {m.poseId !== null ? (
+            <Field label="Pose" hint="Create poses in the Rig Editor (Save as pose)">
+              <Select value={m.poseId} onChange={(id) => update((x) => { x.poseId = id; })}
+                options={preset.poses.map((p) => ({ value: p.id, label: `${p.name} (${p.entries.length} parts)` }))} />
+            </Field>
+          ) : (
+            <Field label="Component" hint="Moving a part also moves everything attached to it">
+              <Select value={m.componentId} onChange={(id) => update((x) => { x.componentId = id; })}
+                options={[{ value: "", label: "Choose…" }, ...componentOptions(preset.components)]} />
+            </Field>
+          )}
           <Field label="How">
             <Select value={m.mode} onChange={(v) => update((x) => { x.mode = v; })}
-              options={[{ value: "replace", label: "Replace the layer's image" }, { value: "overlay", label: "Overlay on top of the layer" }]} />
+              options={[{ value: "replace", label: "Replace (highest priority wins)" }, { value: "overlay", label: "Overlay image on top" }, { value: "additive", label: "Add motion on top" }]} />
           </Field>
-          <Field label="Artwork">
-            {m.mode === "replace" && m.keepImage ? (
-              <div className="hint">Keeps the current image (only moves/rotates/scales it).</div>
-            ) : (
-              <AssetPicker value={m.assetId} onChange={(id) => update((x) => { x.assetId = id; })} noneLabel={m.mode === "replace" ? "Hide layer" : "None"} />
-            )}
-          </Field>
+          {m.poseId === null && m.mode !== "additive" && (
+            <Field label="Artwork">
+              {m.mode === "replace" && m.keepImage ? (
+                <div className="hint">Keeps the current image (only moves/rotates/scales it).</div>
+              ) : (
+                <AssetPicker value={m.assetId} onChange={(id) => update((x) => { x.assetId = id; })} noneLabel={m.mode === "replace" ? "Hide part" : "None"} />
+              )}
+            </Field>
+          )}
         </div>
-        {m.mode === "replace" && <Toggle label="Keep current image, just animate it" hint="Use offset / rotation / scale below to move the existing art (e.g. a hand reaching for a key)." checked={m.keepImage} onChange={(v) => update((x) => { x.keepImage = v; })} />}
+        {m.poseId !== null && <div className="hint">The pose decides each part's motion and art; priority and timing below still apply per part.</div>}
+        {m.mode === "additive" && <div className="hint">Adds this offset / rotation / scale on top of whatever the part currently shows — stack small motions (a finger tap on a moving hand).</div>}
+        {m.poseId === null && m.mode === "replace" && <Toggle label="Keep current image, just animate it" hint="Use offset / rotation / scale below to move the existing art (e.g. a hand reaching for a key)." checked={m.keepImage} onChange={(v) => update((x) => { x.keepImage = v; })} />}
       </div>
 
       <div className="editor-section">
@@ -233,7 +248,7 @@ function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m
         </div>
       </div>
 
-      <div className="editor-section">
+      {m.poseId === null && <div className="editor-section">
         <h4>Move / rotate / scale while active</h4>
         <div className="grid4">
           <Field label="Offset X"><NumberInput value={m.offsetX} suffix="px" onChange={(v) => update((x) => { x.offsetX = v; })} /></Field>
@@ -241,9 +256,9 @@ function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m
           <Field label="Rotate"><NumberInput value={m.rotate} suffix="°" onChange={(v) => update((x) => { x.rotate = v; })} /></Field>
           <Field label="Scale"><NumberInput value={m.scale} step={0.05} min={0.01} onChange={(v) => update((x) => { x.scale = v; })} /></Field>
         </div>
-      </div>
+      </div>}
 
-      {m.behavior === "hold" && m.mode === "replace" && (
+      {m.behavior === "hold" && m.mode === "replace" && m.poseId === null && (
         <div className="editor-section">
           <h4>On release (optional)</h4>
           <div className="grid2">

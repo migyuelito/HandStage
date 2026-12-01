@@ -86,6 +86,17 @@ Full run of all suites; e2e smoke; OBS check (real OBS if installed, otherwise C
 | View Manager UI (browser, dev shim) | chips show kind, part count and live state; Duplicate copies 10 parts; New view is empty; Delete (confirm) removes an inactive view; the live view has no delete; top bar pill, Dashboard switcher and hotkey actions present |
 | Not verified | switching from the panel button inside the native window (it calls the same Rust action the hotkey test exercised), tray menu |
 
+## Phase 3 results (2026-11-30)
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | **57/57 pass** (+9 poses: W+E+R pose three fingers at once; releasing E resets only the middle finger; a multi-part pose with higher priority overrides per part and falls back to the still-held pose; additive stacks on idle and on a pose; problems flagged for missing poses/parts; capture stores only what moved and returns home; apply → adjust → update keeps image choices; duplicate independent, delete removes the pose's mappings; hand template chains joints so bending joint 1 swings the finger. Plus: deleting parts prunes pose entries; duplicating a view copies its poses) |
+| `cargo test --lib` | **17/17 pass** (view swap now also carries poses, checked both ways) |
+| `tsc`, release build + installers | pass |
+| Pose workflow in the UI (browser, dev shim) | hand template added 17 parts; rotating Index 1 enabled "Save current layout as pose (1 part moved)"; saving created the pose and returned the finger to 0°; Edit put it back to 40°; changing to 60° and saving stored rotation 60 and returned home; a new mapping with Target → A pose shows the pose picker, hides artwork/offset fields, lists "Add motion on top"; the mapping list and Art States (new "Pose states" card) show the pose; no JS errors |
+| Renderer check (real renderer + engine, test page) | hand template with curl poses on W/E/R: holding all three put each fingertip at 90° (3 joints × 30° through the chain) while the pinky stayed at 0°; releasing E returned only the middle finger; reset returned all |
+| Not verified | desktop app run with real key presses (the input path is unchanged since Phase 2 and was e2e-tested then; pose logic is pure TypeScript and covered above) |
+
 ## Acceptance criteria per phase
 
 Defined in `HANDSTAGE_ROADMAP.md`; a phase is done only when its listed tests exist and pass, and the previous suites stay green.

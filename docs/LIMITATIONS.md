@@ -20,6 +20,8 @@
 | Rig editor | No pivot drag handle yet (pivot is numeric); no context menus or simple/advanced toggle yet; art-less groups show their box only once selected (pick them in the tree). | Planned for the rest of the component editor work. |
 | Views | Editors edit the live view only (switch to edit another). Hotkeys that target a part or a manual animation act on the live view; duplicated views keep ids, so they work in both. The tray menu has no view switcher yet (use hotkeys or the Dashboard). | Duplicate views to keep ids shared. |
 | View canvas sizes | Views can have different canvas sizes, but an OBS Browser Source has one size; the overlay scales each view to fit. | Keep views the same size, or size the source for the largest. |
+| Poses | Pose values are relative to each part's home pose, so changing the home pose later shifts every pose with it. A pose part scales uniformly (one scale value). | Save the home pose before building poses. |
+| Pose blending | Two replace-mode poses on the same part don't mix: the higher priority wins for that part. | Use "Add motion on top" for motions that should stack. |
 | Simulator | The Live Preview simulator affects only the preview, never OBS. | By design, so tests never appear on stream. |
 | Tracking area | One calibration rectangle per preset. | Choose your main monitor or tablet area. |
 | Native-window UI testing | The control panel was visually tested in a browser against the live app (dev shim); native file dialogs and drag-and-drop were not driven automatically. | See TEST_REPORT.md. |

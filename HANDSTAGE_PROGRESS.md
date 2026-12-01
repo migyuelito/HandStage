@@ -1,6 +1,23 @@
 # HandStage — Progress
 
-Last updated: 2026-11-30 · **Phase 2 (Multi-view rigs): complete, awaiting review.** Phase 1 approved and committed (`97c7347`).
+Last updated: 2026-11-30 · **Phase 3 (Poses and individual fingers): complete, awaiting review.** Phase 2 approved and committed (`a8202f2`).
+
+## Phase 3 — completed ✅
+| Item | Where | Verified by |
+|---|---|---|
+| Pose model: named multi-part arrangements (per-part offset, rotation, scale, optional art swap), stored per view | `types.ts` (`Pose`, `PoseEntry`), `schema.ts`, `VIEW_KEYS` in TS + Rust | `poses.test.ts`, Rust view-swap test |
+| Mappings can target a pose; engine expands poses into per-part contributions (simultaneous finger states, per-part priority) | `engine.ts` | `poses.test.ts` |
+| New blend mode "Add motion on top" (additive) | `engine.ts`, mapping editor | `poses.test.ts` |
+| Pose editing: save from canvas, edit on canvas → save/cancel, duplicate, rename, delete (with its mappings), per-part values and art | `poses.ts`, `PoseEditor.tsx` (in the Rig Editor) | unit tests + UI flow |
+| Optional hand template (palm + 1–5 fingers × 1–4 chained joints via attachment points) | `poses.ts` (`addHandTemplate`) | unit test + UI flow |
+| Mapping editor: Target → part or pose; mapping list and Art States show pose states | `Mapping.tsx`, `States.tsx` | UI flow |
+| Consistency: deleting parts prunes pose entries; duplicating a view copies its poses | `rigOps.ts`, `views.ts` | unit tests |
+
+**Phase 3 known issues:** pose values are relative to the home pose (changing home shifts poses); two replace-mode poses on one part don't mix (priority wins; use additive). No regressions: all earlier tests pass.
+
+---
+
+## Phase 2 (approved)
 
 ## Phase 2 — completed ✅
 | Item | Where | Verified by |
@@ -44,7 +61,7 @@ Phase 1 covered roadmap P0 (rig foundation) plus the core of P1 (component edito
 Stream-safe mode · context menus · simple/advanced toggle · pivot drag handle on canvas · multi-select · copy/paste between presets.
 
 ## Not started (later phases, unchanged)
-Poses & fingers (P3) · zones, routing, hand state machines (P4) · key/mouse-button components (P5) · keyframe animation editor (P6) · rig export extras (P7) · device abstraction (P8).
+Zones, routing, hand state machines (P4) · key/mouse-button components (P5) · keyframe animation editor (P6) · rig export extras (P7) · device abstraction (P8).
 
 ## Bugs / issues
 | # | Severity | Status | Issue |
@@ -59,7 +76,7 @@ Poses & fingers (P3) · zones, routing, hand state machines (P4) · key/mouse-bu
 None found. All 30 pre-existing tests pass unchanged in meaning (engine tests were ported to component ids). The renderer comparison against the previous commit matched to the pixel, and hotkeys, overlay connection and live config work end to end.
 
 ## Testing status
-48 TypeScript tests (engine 19, rig 15, rig operations 7, views 7) · 17 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
+57 TypeScript tests (engine 19, rig 15, rig operations 7, views 7, poses 9) · 17 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
 
 ## Known limitations (new this phase)
 Transforms compose without shear; attachment points carry position only (no rotation); art-less groups show their canvas box only when selected. Full list in docs/LIMITATIONS.md.

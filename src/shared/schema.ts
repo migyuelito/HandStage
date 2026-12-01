@@ -2,7 +2,7 @@
 // through these so missing or wrong-typed fields never crash the renderer.
 
 import type {
-  ArtSet, Asset, Component, KeyGroup, Library, Mapping, MouseConfig, Preset, Trigger, View,
+  ArtSet, Asset, Component, KeyGroup, Library, Mapping, MouseConfig, Pose, Preset, Trigger, View,
 } from "./types";
 import { repairParents } from "./rig";
 
@@ -43,10 +43,11 @@ export function normalizeMapping(m: any): Mapping {
     enabled: bool(o.enabled, true),
     trigger: normalizeTrigger(o.trigger),
     componentId: str(o.componentId) || str(o.layerId), // v1 mappings targeted layers
+    poseId: strOrNull(o.poseId),
     artSetId: strOrNull(o.artSetId),
     assetId: strOrNull(o.assetId),
     keepImage: bool(o.keepImage, false),
-    mode: o.mode === "overlay" ? "overlay" : "replace",
+    mode: o.mode === "overlay" || o.mode === "additive" ? o.mode : "replace",
     behavior: ["hold", "oneshot", "toggle"].includes(o.behavior) ? o.behavior : "hold",
     duration: num(o.duration, 150, 0, 60000),
     priority: num(o.priority, 10, -1000, 1000),
@@ -152,6 +153,25 @@ export function normalizeComponents(list: unknown): Component[] {
   return repairParents(comps);
 }
 
+export function normalizePose(p: any): Pose {
+  const o = obj(p);
+  return {
+    id: str(o.id) || uid(),
+    name: str(o.name, "Pose"),
+    entries: arr(o.entries).map((e: any) => {
+      const x = obj(e);
+      return {
+        componentId: str(x.componentId),
+        dx: num(x.dx, 0), dy: num(x.dy, 0),
+        rotation: num(x.rotation, 0, -3600, 3600),
+        scale: num(x.scale, 1, 0.01, 20),
+        assetId: strOrNull(x.assetId),
+        keepImage: bool(x.keepImage, true),
+      };
+    }).filter((e) => e.componentId),
+  };
+}
+
 export function normalizeGroup(g: any): KeyGroup {
   const o = obj(g);
   return { id: str(o.id) || uid(), name: str(o.name, "Group"), color: str(o.color, "#7C6CF2"), keys: arr<string>(o.keys).filter((k) => typeof k === "string") };
@@ -201,6 +221,7 @@ export function normalizePreset(p: any): Preset {
     artSets,
     activeArtSetId: artSets.some((a) => a.id === active) ? active : artSets[0].id,
     components: normalizeComponents(o.components),
+    poses: arr(o.poses).map(normalizePose),
     groups: arr(o.groups).map(normalizeGroup),
     mappings: arr(o.mappings).map(normalizeMapping),
     animation: { speed: num(obj(o.animation).speed, 1, 0.1, 5) },
@@ -222,6 +243,7 @@ export function normalizeView(v: any, isActive: boolean, fallbackCanvas = { widt
     canvas: o.canvas ? normalizeCanvas(o.canvas) : { ...fallbackCanvas },
     components: normalizeComponents(o.components),
     mappings: arr(o.mappings).map(normalizeMapping),
+    poses: arr(o.poses).map(normalizePose),
   };
 }
 
@@ -258,7 +280,11 @@ export function normalizeLibrary(l: any): Library {
 /** Problems that would make a mapping do nothing — shown in the mapping editor and diagnostics. */
 export function mappingProblems(m: Mapping, p: Preset, lib: Library): string[] {
   const out: string[] = [];
-  if (!p.components.some((c) => c.id === m.componentId)) out.push("Target component no longer exists");
+  if (m.poseId) {
+    const pose = p.poses.find((x) => x.id === m.poseId);
+    if (!pose) out.push("Pose no longer exists");
+    else if (pose.entries.some((e) => !p.components.some((c) => c.id === e.componentId))) out.push("Pose moves a part that no longer exists");
+  } else if (!p.components.some((c) => c.id === m.componentId)) out.push("Target component no longer exists");
   if (m.assetId && !lib.assets.some((a) => a.id === m.assetId)) out.push("Artwork is missing from the library");
   if (m.releaseAssetId && !lib.assets.some((a) => a.id === m.releaseAssetId)) out.push("Release artwork is missing");
   if (m.trigger.type === "group" && !p.groups.some((g) => g.id === (m.trigger as any).groupId)) out.push("Key group no longer exists");

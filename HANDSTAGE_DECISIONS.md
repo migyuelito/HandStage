@@ -25,7 +25,8 @@ Format: **Decision** · Reasoning · Alternatives · Consequences. Status: *Prop
 - **Alternatives:** (a) nested DOM, which inherits everything (rejected); (b) Canvas2D/WebGL, which gives full control but means re-implementing GIF/WebP playback, SVG, and the cheap change-detection we already have (rejected for now; revisit if profiling demands it).
 - **Consequences:** renderer rewrite of the element/layer half (sprites, frames and sheets are reused). Needs dirty-subtree tracking to stay cheap.
 
-### D-005 · Mappings stay; Poses are added as multi-component targets · *Proposed*
+### D-005 · Mappings stay; Poses are added as multi-component targets · *Accepted, implemented (Phase 3)*
+- **Implementation notes:** poses are per-view data (added to `VIEW_KEYS` in TS and Rust). A pose stores per-part deltas from the home pose, captured from the canvas ("Save as pose"), so artists pose visually instead of typing numbers. The engine expands pose mappings into per-part contributions at config time, so per-frame cost stays proportional to what targets each part. Blend modes: replace / overlay / additive.
 - **Why:** mappings already work and are tested. A pose is "one trigger moves many parts" (finger curls), which a single-target mapping can't express.
 - **Alternatives:** replace mappings with a node graph/state machine editor (powerful, but heavy to build and to learn).
 - **Consequences:** mapping target = `{componentId}` | `{poseId}`. Blend modes `replace` | `additive` | `overlay`.

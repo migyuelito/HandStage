@@ -15,6 +15,7 @@ import { AssetPicker } from "../components/AssetPicker";
 import { Card, ConfirmButton, Empty, Field, NumberInput, Toggle } from "../components/ui";
 import { Preview } from "../components/Preview";
 import { ViewManager } from "../components/ViewManager";
+import { PoseEditor } from "../components/PoseEditor";
 import { useStore } from "../store";
 
 const CANVAS_PRESETS = [[1920, 1080], [1280, 720], [1000, 560], [800, 450], [1080, 1080], [1080, 1920]];
@@ -31,6 +32,7 @@ export function LayoutEditor() {
   const [checker, setChecker] = useState(true);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [dragOver, setDragOver] = useState<string | null>(null);
+  const [editingPose, setEditingPose] = useState<string | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const past = useRef<Preset[]>([]);
   const future = useRef<Preset[]>([]);
@@ -70,7 +72,7 @@ export function LayoutEditor() {
 
   // Undo snapshots belong to one view; a view switch starts a fresh history.
   const viewId = preset?.activeViewId;
-  useEffect(() => { past.current = []; future.current = []; setSelId(null); force((x) => x + 1); }, [viewId]);
+  useEffect(() => { past.current = []; future.current = []; setSelId(null); setEditingPose(null); force((x) => x + 1); }, [viewId]);
 
   const idx = useMemo(() => indexRig(preset?.components ?? []), [preset]);
   const worlds = useMemo(() => computeWorlds(idx), [idx]);
@@ -175,13 +177,14 @@ export function LayoutEditor() {
           <button className="btn small" onClick={redo} disabled={!future.current.length}><Redo2 size={15} /> Redo</button>
           <button className="btn small" title={allLocked ? "Unlock every part" : "Lock every part against accidental edits"} onClick={() => commit((p) => setAllLocked(p, !allLocked))}>{allLocked ? <Unlock size={15} /> : <Lock size={15} />} {allLocked ? "Unlock rig" : "Lock rig"}</button>
           <button className="btn small" title="Move every part back to its saved home pose" onClick={() => commit((p) => p.components.forEach((c) => Object.assign(c, { x: c.home.x, y: c.home.y, rotation: c.home.rotation, scaleX: c.home.scaleX, scaleY: c.home.scaleY })))}><Home size={15} /> Reset layout</button>
-          <button className="btn small" title="Remember the current pose as home (used by Reset layout and its hotkey)" onClick={() => commit((p) => p.components.forEach((c) => { c.home = { x: c.x, y: c.y, rotation: c.rotation, scaleX: c.scaleX, scaleY: c.scaleY }; }))}>Save as home</button>
+          <button className="btn small" disabled={!!editingPose} title="Remember the current pose as home (used by Reset layout, poses and its hotkey)" onClick={() => commit((p) => p.components.forEach((c) => { c.home = { x: c.x, y: c.y, rotation: c.rotation, scaleX: c.scaleX, scaleY: c.scaleY }; }))}>Save as home</button>
         </div>
       </div>
 
       <ViewManager />
 
       <div className="rig-layout">
+        <div className="col rig-left">
         <Card title="Components" className="rig-tree-card" actions={<>
           <button className="btn small" title="Add a top-level component" onClick={() => addNew(null)}><Plus size={14} /> Add</button>
         </>}>
@@ -230,6 +233,8 @@ export function LayoutEditor() {
             </div>
           )}
         </Card>
+        <PoseEditor commit={commit} editing={editingPose} setEditing={setEditingPose} />
+        </div>
 
         <div className="col">
           <div className="layout-canvas-wrap">

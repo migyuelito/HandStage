@@ -53,10 +53,11 @@ export function duplicateSubtree(p: Preset, id: string, offset = 30): string | n
   return copies[0].id;
 }
 
-/** Deletes a component, its descendants and the mappings that target them. Returns how many mappings went. */
+/** Deletes a component, its descendants, the mappings that target them and their pose entries. Returns how many mappings went. */
 export function deleteSubtree(p: Preset, id: string): number {
   const ids = new Set([id, ...descendants(indexRig(p.components), id)]);
   p.components = p.components.filter((c) => !ids.has(c.id));
+  for (const pose of p.poses) pose.entries = pose.entries.filter((e) => !ids.has(e.componentId));
   const before = p.mappings.length;
   p.mappings = p.mappings.filter((m) => !ids.has(m.componentId));
   return before - p.mappings.length;

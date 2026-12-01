@@ -3,20 +3,21 @@
 // hotkeys, tray and panel share one code path; these helpers cover the rest.
 
 import { uid } from "./schema";
-import type { Component, Mapping, Preset, View, ViewKind } from "./types";
+import type { Component, Mapping, Pose, Preset, View, ViewKind } from "./types";
 
 export interface Rig {
   canvas: { width: number; height: number };
   components: Component[];
   mappings: Mapping[];
+  poses: Pose[];
 }
 
 /** The rig of any view (the active one lives at the preset top level). */
 export function viewRig(p: Preset, viewId: string): Rig | null {
-  if (viewId === p.activeViewId) return { canvas: p.canvas, components: p.components, mappings: p.mappings };
+  if (viewId === p.activeViewId) return { canvas: p.canvas, components: p.components, mappings: p.mappings, poses: p.poses };
   const v = p.views.find((x) => x.id === viewId);
   if (!v) return null;
-  return { canvas: v.canvas ?? p.canvas, components: v.components ?? [], mappings: v.mappings ?? [] };
+  return { canvas: v.canvas ?? p.canvas, components: v.components ?? [], mappings: v.mappings ?? [], poses: v.poses ?? [] };
 }
 
 export function activeView(p: Preset): View {
@@ -26,7 +27,7 @@ export function activeView(p: Preset): View {
 /** Adds an empty view (same canvas size as the current one). Returns its id. */
 export function addView(p: Preset, name: string, kind: ViewKind): string {
   const id = uid();
-  p.views.push({ id, name, kind, canvas: { ...p.canvas }, components: [], mappings: [] });
+  p.views.push({ id, name, kind, canvas: { ...p.canvas }, components: [], mappings: [], poses: [] });
   return id;
 }
 

@@ -52,6 +52,9 @@ See HANDSTAGE_TEST_PLAN.md › Phase 1 results: 41 TS + 13 Rust tests, a pixel-i
 ## Phase 2 — multi-view rigs
 See HANDSTAGE_TEST_PLAN.md › Phase 2 results: 48 TS + 17 Rust tests, plus desktop e2e of hotkey view switching with a key held across the switch, the live overlay showing the new view's rig and pose, and the cross-fade.
 
+## Phase 3 — poses and individual fingers
+See HANDSTAGE_TEST_PLAN.md › Phase 3 results: 57 TS + 17 Rust tests, the pose workflow driven through the UI, and a renderer check of three fingers posed at once.
+
 ## Not verified automatically
 
 These were implemented and compile and type-check, but were not driven end-to-end in the native window:

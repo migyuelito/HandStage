@@ -16,7 +16,12 @@ export type Trigger =
   | { type: "manual" };
 
 export type Easing = "ease-out" | "linear" | "ease-in-out" | "overshoot";
-export type MappingMode = "replace" | "overlay";
+/**
+ * replace: highest priority wins the part's image + motion
+ * overlay: extra image drawn on top
+ * additive: motion added on top of whatever is showing (image unchanged)
+ */
+export type MappingMode = "replace" | "overlay" | "additive";
 /** hold: active while the input is held · oneshot: plays for `duration` after a press · toggle: each press flips it */
 export type MappingBehavior = "hold" | "oneshot" | "toggle";
 
@@ -25,8 +30,10 @@ export interface Mapping {
   name: string;
   enabled: boolean;
   trigger: Trigger;
-  /** The component this mapping changes. */
+  /** The component this mapping changes (ignored when poseId is set). */
   componentId: string;
+  /** Apply a whole pose (many parts at once) instead of one component. */
+  poseId: string | null;
   /** Only active while this art set is selected (null = every art set). */
   artSetId: string | null;
   /** Image to show. null + replace = hide the layer (unless keepImage). */
@@ -133,6 +140,25 @@ export interface MouseConfig {
   bounds: { auto: boolean; x: number; y: number; w: number; h: number };
 }
 
+/** How one part looks in a pose, relative to its home (rest) pose. */
+export interface PoseEntry {
+  componentId: string;
+  dx: number;
+  dy: number;
+  rotation: number;
+  scale: number;
+  /** Image to show; ignored when keepImage is true. */
+  assetId: string | null;
+  keepImage: boolean;
+}
+
+/** A named arrangement of several parts (e.g. "Index finger pressing"). */
+export interface Pose {
+  id: string;
+  name: string;
+  entries: PoseEntry[];
+}
+
 export type ViewKind = "top" | "front" | "custom";
 
 /**
@@ -150,6 +176,7 @@ export interface View {
   canvas?: { width: number; height: number };
   components?: Component[];
   mappings?: Mapping[];
+  poses?: Pose[];
 }
 
 export interface ViewTransition {
@@ -158,7 +185,7 @@ export interface ViewTransition {
 }
 
 /** Preset keys that belong to a view's rig (swapped on view change). */
-export const VIEW_KEYS = ["components", "mappings", "canvas"] as const;
+export const VIEW_KEYS = ["components", "mappings", "canvas", "poses"] as const;
 
 export interface Preset {
   id: string;
@@ -175,6 +202,8 @@ export interface Preset {
   components: Component[];
   groups: KeyGroup[];
   mappings: Mapping[];
+  /** Poses of the active view. */
+  poses: Pose[];
   animation: { speed: number };
   mouse: MouseConfig;
 }

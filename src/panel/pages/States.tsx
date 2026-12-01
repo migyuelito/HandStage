@@ -61,13 +61,27 @@ export function StatesPage() {
         </div>
 
         <div className="col">
+          {preset.mappings.some((m) => m.poseId) && (
+            <Card title="Pose states" actions={<span className="hint">Each moves several parts at once</span>}>
+              <div className="state-row">
+                {preset.mappings.filter((m) => m.poseId).map((m) => (
+                  <StateCard key={m.id} m={m} preset={preset} pinned={pinned.has(m.id)}
+                    onPin={() => togglePin(m.id)}
+                    onUpd={(fn) => upd(m.id, fn)}
+                    onDup={() => { const c = { ...structuredClone(m), id: uid(), name: `${m.name} (alt)` }; editPreset((p) => { p.mappings.push(c); }, { immediate: true }); }}
+                    onEdit={() => { useStore.setState({ focusMapping: m.id }); setPage("mapping"); }}
+                    onFire={() => action("trigger", m.id)} />
+                ))}
+              </div>
+            </Card>
+          )}
           {preset.components.length === 0 && <Card><Empty title="No components yet">Add components in the Rig Editor first.</Empty></Card>}
           {(rig.children.get(null) ?? []).map((root) => (
             <Card key={root.id} title={root.name} actions={
               <button className={`icon-btn small ${root.visible ? "" : "on"}`} title={root.visible ? "Hide" : "Show"} onClick={() => action("toggleElement", root.id)}>{root.visible ? <Eye size={15} /> : <EyeOff size={15} />}</button>
             }>
-              {[root.id, ...descendants(rig, root.id)].map((id) => rig.byId.get(id)!).filter((c) => c.assetId || preset.mappings.some((m) => m.componentId === c.id) || !(rig.children.get(c.id)?.length)).map((ly) => {
-                const states = preset.mappings.filter((m) => m.componentId === ly.id);
+              {[root.id, ...descendants(rig, root.id)].map((id) => rig.byId.get(id)!).filter((c) => c.assetId || preset.mappings.some((m) => !m.poseId && m.componentId === c.id) || !(rig.children.get(c.id)?.length)).map((ly) => {
+                const states = preset.mappings.filter((m) => !m.poseId && m.componentId === ly.id);
                 return (
                   <div key={ly.id} className={`state-layer ${ly.visible ? "" : "hidden-layer"}`}>
                     <div className="state-layer-head">
@@ -114,7 +128,10 @@ function StateCard({ m, preset, pinned, onPin, onUpd, onDup, onEdit, onFire }: {
         <button className={`icon-btn small ${pinned ? "on" : ""}`} title="Pin in preview" onClick={onPin}><Pin size={14} /></button>
       </div>
       <span className="state-trigger">{triggerLabel(m.trigger, preset)}</span>
-      {m.mode === "replace" && m.keepImage
+      {m.poseId
+        ? <span className="hint">Pose: {preset.poses.find((x) => x.id === m.poseId)?.name ?? "missing"}</span>
+        : m.mode === "additive" ? <span className="hint">Adds motion</span>
+        : m.mode === "replace" && m.keepImage
         ? <span className="hint">Moves current art</span>
         : <AssetPicker value={m.assetId} noneLabel={m.mode === "replace" ? "Hide layer" : "None"} onChange={(id) => onUpd((x) => { x.assetId = id; })} />}
       <div className="row gap">

@@ -411,3 +411,15 @@ details code { background: var(--bg2); padding: 1px 5px; border-radius: 5px; col
 .view-chip:hover { border-color: #4a4466; }
 .view-chip.on { border-color: var(--accent); background: var(--accent-bg); }
 .view-name { min-width: 200px; font-weight: 600; }
+
+/* ---------- poses ---------- */
+.rig-left { position: sticky; top: 0; max-height: calc(100vh - 150px); overflow: auto; }
+.rig-left .rig-tree-card { position: static; max-height: none; }
+.pose-list { display: flex; flex-direction: column; gap: 6px; }
+.pose-item { border: 1px solid var(--line); border-radius: 10px; padding: 7px; background: var(--bg2); display: flex; flex-direction: column; gap: 4px; }
+.pose-item.editing { border-color: var(--accent); }
+.pose-name { background: transparent; border-color: transparent; font-weight: 600; padding: 3px 5px; }
+.pose-name:hover { border-color: var(--line); }
+.pose-summary { background: none; border: 0; text-align: left; color: var(--muted); font-size: 12px; padding: 0 5px; }
+.pose-entries { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.pose-entry { display: flex; flex-direction: column; gap: 4px; }

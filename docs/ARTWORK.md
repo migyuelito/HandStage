@@ -63,7 +63,17 @@ Select a frame-sequence asset in the Art Library to play and scrub it, reorder f
 
 **Presets → Themes** creates themes like *Day / Night / Winter*. For each image used in the preset, choose a replacement. Mappings stay the same, and HandStage swaps images on the fly. Switch with a Dashboard button or the **Next art set** hotkey. A mapping can also be limited to one theme. Themes live inside the preset, so exporting a preset exports its themes and (with **Include artwork**) all their images.
 
-## 7. Views (top-down, front-facing, custom)
+## 7. Poses and individual fingers
+
+You can animate a whole-hand image, or build a hand from separate parts (palm, fingers, joints) and pose them.
+
+- **Hand template** (Rig Editor → Poses → Hand template) adds a palm and fingers made of chained joints. Each joint rotates around its base and is attached to the tip of the one before it, so bending one joint swings the rest of the finger. Give each part your own artwork. It's optional: any rig works with poses.
+- **Make a pose:** move, rotate or scale parts on the canvas (curl the index finger), then click **Save current layout as pose**. The pose remembers how each part differs from its **home** pose, and the rig snaps back home. Click **Save as home** first if you changed the resting layout.
+- **Edit a pose:** ✎ puts the rig into the pose; adjust it, then **Save pose** (or **Cancel**). Expand a pose to fine-tune each part's values, swap a part's art while posed, or remove a part.
+- **Use a pose:** in Input Mapping set **Target → A pose**. Map W to "Index pressing", E to "Middle pressing"… Holding several keys poses several fingers at once; releasing one only relaxes that finger. Priority still decides per part when two poses move the same finger.
+- **Add motion on top** (mapping mode) adds an offset/rotation/scale over whatever the part shows, e.g. a small tap on a finger that is already posed.
+
+## 8. Views (top-down, front-facing, custom)
 
 A preset can hold several **views**. Each one is a separate rig: its own parts, artwork, positions, mappings and canvas size. HandStage never flips or re-uses one view's art to make another.
 
@@ -73,7 +83,7 @@ A preset can hold several **views**. Each one is a separate rig: its own parts, 
 - Themes, key groups, mouse calibration and hotkeys are shared by all views of a preset.
 - Each view can have its own canvas size; set your OBS source to the largest one, or keep the views the same size.
 
-## 8. Sharing
+## 9. Sharing
 
 **Presets → Export** creates a `.hspreset` file. With **Include artwork** on, every image the preset uses is packed inside. Anyone can import it via **Presets → Import**, or by dragging the file onto the window.
 

@@ -65,6 +65,8 @@ Hotkey, tray and panel actions. `toggleElement`, `toggleLayer` and `resetLayout`
 
 ## 2. Proposed architecture
 
+> **Status (Phase 3):** poses (§2.3) are implemented: per-view `poses`, mapping `poseId` targets, additive blending, capture-from-canvas editing and a hand template. Bound key/mouse components, routing and clips are still proposals.
+>
 > **Status (Phase 2):** views are implemented with the storage rule of D-015 (live rig at the top level, others in `views[]`), plus cut/cross-fade transitions and held input carried across switches.
 >
 > **Status:** §2.1 (component model, minus views), §2.2 (transforms and attachment) and the mapping index are **implemented** as of Phase 1. Views (§2.7), poses (§2.3), routing (§2.4), device components (§2.5), clips (§2.6), the device channel (§2.8) and stream-safe mode (§2.9) are still proposals. Implementation notes: no shear in world transforms; attachment points carry position only; `Preset.components` lives at preset level until views move it into `views[]`.

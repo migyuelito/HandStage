@@ -57,7 +57,9 @@ describe("rig editing operations", () => {
 
   it("delete removes descendants and their mappings", () => {
     const p = rig();
+    p.poses = [{ id: "ps", name: "x", entries: [{ componentId: "nail", dx: 1, dy: 0, rotation: 0, scale: 1, assetId: null, keepImage: true }, { componentId: "mouse", dx: 1, dy: 0, rotation: 0, scale: 1, assetId: null, keepImage: true }] }];
     expect(deleteSubtree(p, "hand")).toBe(1);
+    expect(p.poses[0].entries.map((e) => e.componentId)).toEqual(["mouse"]);
     expect(p.components.map((c) => c.id)).toEqual(["mouse"]);
     expect(p.mappings.map((m) => m.id)).toEqual(["m-mouse"]);
   });

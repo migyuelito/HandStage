@@ -38,6 +38,7 @@ describe("views", () => {
     expect(p.components[0].x).toBe(0);
     expect(p.mappings[0].assetId).toBe("top-press");
     expect(copy.components[0].id).toBe("hand"); // ids kept so hotkeys work in both views
+    expect(copy.poses).toEqual(p.poses);
   });
 
   it("can't delete the active or the last view", () => {

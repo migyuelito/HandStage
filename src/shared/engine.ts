@@ -40,6 +40,18 @@ export interface ResolvedLayer {
   overlays: ResolvedSprite[];
 }
 
+/** One thing that can change a component: a direct mapping, or one part of a pose. */
+interface Contribution {
+  m: Mapping;
+  fromPose: boolean;
+  assetId: string | null;
+  keepImage: boolean;
+  offsetX: number;
+  offsetY: number;
+  rotate: number;
+  scale: number;
+}
+
 export const DEFAULT_LIVE: LiveSettings = {
   overlayVisible: true, animationsEnabled: true, trackingPaused: false, keyboardEnabled: true,
   mouseButtonsEnabled: true, mouseMoveEnabled: true, scrollEnabled: true, privacyMode: false,
@@ -59,8 +71,12 @@ export class Engine {
   /** Preview-only: mappings forced on without any input (never set in the OBS overlay). */
   pinned = new Set<string>();
   private groupKeys = new Map<string, Set<string>>();
-  /** componentId -> mappings targeting it (built once per config, overlays sorted by priority). */
-  private byTarget = new Map<string, Mapping[]>();
+  /**
+   * componentId -> everything that can change it, built once per config and
+   * sorted by priority: direct mappings, plus one entry per part of each pose
+   * a mapping applies (so one key can move many parts at once).
+   */
+  private byTarget = new Map<string, Contribution[]>();
 
   setPreset(preset: Preset, library: Library) {
     const changedPreset = this.preset?.id !== preset.id;
@@ -68,9 +84,16 @@ export class Engine {
     this.assets = new Map(library.assets.map((a) => [a.id, a]));
     this.groupKeys = new Map(preset.groups.map((g) => [g.id, new Set(g.keys)]));
     this.byTarget = new Map();
+    const add = (id: string, c: Contribution) => { if (!this.byTarget.has(id)) this.byTarget.set(id, []); this.byTarget.get(id)!.push(c); };
+    const poses = new Map((preset.poses ?? []).map((p) => [p.id, p]));
     for (const m of [...preset.mappings].sort((a, b) => a.priority - b.priority)) {
-      if (!this.byTarget.has(m.componentId)) this.byTarget.set(m.componentId, []);
-      this.byTarget.get(m.componentId)!.push(m);
+      if (m.poseId) {
+        for (const e of poses.get(m.poseId)?.entries ?? []) {
+          add(e.componentId, { m, fromPose: true, assetId: e.assetId, keepImage: e.keepImage, offsetX: e.dx, offsetY: e.dy, rotate: e.rotation, scale: e.scale });
+        }
+      } else {
+        add(m.componentId, { m, fromPose: false, assetId: m.assetId, keepImage: m.keepImage, offsetX: m.offsetX, offsetY: m.offsetY, rotate: m.rotate, scale: m.scale });
+      }
     }
     if (changedPreset) this.rt.clear();
     // Drop runtimes for deleted mappings; keep others so edits don't flicker.
@@ -241,62 +264,66 @@ export class Engine {
 
   /** What a component shows right now: its base image + motion, and any overlays. */
   resolve(componentId: string, idleAsset: string | null, now: number): ResolvedLayer {
-    let winner: Mapping | null = null;
+    let winner: Contribution | null = null;
     let winnerSince = -1;
     let winnerIsRelease = false;
+    let add = { x: 0, y: 0, r: 0, s: 1, t: null as Mapping | null };
     const overlays: ResolvedSprite[] = [];
-    const p = this.preset;
-    if (p) {
-      for (const m of this.byTarget.get(componentId) ?? []) {
-        const active = this.isActive(m, now);
-        if (m.mode === "overlay") {
-          // Overlays are always listed (visible or not) so they can fade out.
-          if (!m.enabled) continue;
-          const r = this.rt.get(m.id);
-          overlays.push({
-            key: m.id, assetId: this.swap(m.assetId), start: r?.since ?? 0, loop: m.loop,
-            offsetX: m.offsetX, offsetY: m.offsetY, rotate: m.rotate, scale: m.scale,
-            transitionMs: m.transitionMs, easing: m.easing, visible: active,
-          });
-          continue;
-        }
-        const release = !active && this.inRelease(m, now);
-        if (!active && !release) continue;
-        const since = this.rt.get(m.id)?.since ?? 0;
-        if (!winner || m.priority > winner.priority || (m.priority === winner.priority && since > winnerSince)) {
-          winner = m;
-          winnerSince = since;
-          winnerIsRelease = release;
-        }
+    for (const c of this.byTarget.get(componentId) ?? []) {
+      const m = c.m;
+      const active = this.isActive(m, now);
+      if (m.mode === "overlay") {
+        // Overlays are always listed (visible or not) so they can fade out.
+        if (!m.enabled) continue;
+        const r = this.rt.get(m.id);
+        overlays.push({
+          key: m.id, assetId: this.swap(c.assetId), start: r?.since ?? 0, loop: m.loop,
+          offsetX: c.offsetX, offsetY: c.offsetY, rotate: c.rotate, scale: c.scale,
+          transitionMs: m.transitionMs, easing: m.easing, visible: active,
+        });
+        continue;
+      }
+      if (m.mode === "additive") {
+        // Additive motion stacks on top of whatever wins (or the idle pose).
+        if (active) add = { x: add.x + c.offsetX, y: add.y + c.offsetY, r: add.r + c.rotate, s: add.s * c.scale, t: m };
+        continue;
+      }
+      const release = !active && !c.fromPose && this.inRelease(m, now);
+      if (!active && !release) continue;
+      const since = this.rt.get(m.id)?.since ?? 0;
+      if (!winner || m.priority > winner.m.priority || (m.priority === winner.m.priority && since > winnerSince)) {
+        winner = c;
+        winnerSince = since;
+        winnerIsRelease = release;
       }
     }
     let base: ResolvedSprite;
     if (winner) {
-      const asset = winnerIsRelease
-        ? winner.releaseAssetId
-        : winner.keepImage ? idleAsset : winner.assetId;
+      const m = winner.m;
+      const asset = winnerIsRelease ? m.releaseAssetId : winner.keepImage ? idleAsset : winner.assetId;
       base = {
-        key: "base", assetId: this.swap(asset), start: winnerSince, loop: winner.loop,
-        offsetX: winner.offsetX, offsetY: winner.offsetY, rotate: winner.rotate, scale: winner.scale,
-        transitionMs: winner.transitionMs, easing: winner.easing, visible: asset !== null,
+        key: "base", assetId: this.swap(asset), start: winnerSince, loop: m.loop,
+        offsetX: winner.offsetX + add.x, offsetY: winner.offsetY + add.y, rotate: winner.rotate + add.r, scale: winner.scale * add.s,
+        transitionMs: m.transitionMs, easing: m.easing, visible: asset !== null,
       };
     } else {
-      const last = this.lastReplace(componentId);
+      const last = add.t ?? this.lastMotion(componentId);
       base = {
         key: "base", assetId: this.swap(idleAsset), start: 0, loop: true,
-        offsetX: 0, offsetY: 0, rotate: 0, scale: 1, transitionMs: last?.transitionMs ?? 0, easing: last?.easing ?? "ease-out", visible: idleAsset !== null,
+        offsetX: add.x, offsetY: add.y, rotate: add.r, scale: add.s,
+        transitionMs: last?.transitionMs ?? 0, easing: last?.easing ?? "ease-out", visible: idleAsset !== null,
       };
     }
     return { base, overlays };
   }
 
-  /** Returning to idle uses the transition of the mapping that just ended. */
-  private lastReplace(componentId: string): Mapping | null {
+  /** Returning to rest uses the transition of the state that just ended. */
+  private lastMotion(componentId: string): Mapping | null {
     let best = 0, t: Mapping | null = null;
-    for (const m of this.byTarget.get(componentId) ?? []) {
-      if (m.mode === "replace") {
-        const s = this.rt.get(m.id)?.since ?? 0;
-        if (s >= best) { best = s; t = m; }
+    for (const c of this.byTarget.get(componentId) ?? []) {
+      if (c.m.mode !== "overlay") {
+        const s = this.rt.get(c.m.id)?.since ?? 0;
+        if (s >= best) { best = s; t = c.m; }
       }
     }
     return t;

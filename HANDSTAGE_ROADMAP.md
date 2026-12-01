@@ -50,7 +50,7 @@ Component tree (add/remove/rename/duplicate/group/ungroup/reparent by drag/reord
 View manager (create, rename, duplicate, delete custom, set kinds), per-view canvas/components/mappings/poses/hands, `switchView`/`nextView` actions + hotkeys + tray, cut/fade transition, held input survives switches.
 *Acceptance:* switching views in OBS needs no refresh; a view duplicated then edited does not alter the original.
 
-### P3 · Poses & individual fingers ⬜
+### P3 · Poses & individual fingers ✅ (Phase 3, 2026-11-30)
 Pose editor (capture the current component transforms into a named pose, duplicate, reuse, preview), mappings can target poses, `additive` blend, finger template (palm + 5 fingers × N joints with attach points) as an optional generator.
 *Acceptance:* W+E+R held → three fingers each in their own pose at once; releasing E only resets E's finger.
 
