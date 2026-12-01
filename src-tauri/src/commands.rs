@@ -550,11 +550,22 @@ pub fn delete_assets_impl(state: &Shared, ids: Vec<String>) -> CmdResult<()> {
     Ok(())
 }
 
+/// True if `files` is a non-empty list of plain file names that all exist in assets/<id>/.
+// shortcut: frames removed from the list stay on disk (harmless, allows undo), cleaned only on Replace/Delete.
+fn files_exist(data_dir: &Path, id: &str, files: &Value) -> bool {
+    let Some(list) = files.as_array().filter(|l| !l.is_empty() && l.len() <= 10_000) else { return false };
+    valid_id(id)
+        && list.iter().all(|f| {
+            f.as_str().is_some_and(|s| !s.is_empty() && !s.contains(['/', '\\']) && !s.contains("..") && data_dir.join("assets").join(id).join(s).is_file())
+        })
+}
+
 /// Saves library metadata (names, categories, collections, animation settings).
 #[tauri::command]
 pub fn save_library(state: State<Shared>, library: Value) -> CmdResult<()> {
     let Some(new_assets) = library["assets"].as_array() else { return Err("Invalid library".into()) };
-    // File lists are owned by Rust: keep the on-disk truth, accept metadata only.
+    // File lists may be reordered / trimmed / repeated (frame editor), but only
+    // using files that already exist in that asset's folder.
     let merged = {
         let cur = state.library.read();
         let cur_assets = cur["assets"].as_array().cloned().unwrap_or_default();
@@ -562,7 +573,9 @@ pub fn save_library(state: State<Shared>, library: Value) -> CmdResult<()> {
         for a in new_assets {
             if let Some(existing) = cur_assets.iter().find(|c| c["id"] == a["id"]) {
                 let mut m = a.clone();
-                m["files"] = existing["files"].clone();
+                if !files_exist(&state.data_dir, a["id"].as_str().unwrap_or(""), &a["files"]) {
+                    m["files"] = existing["files"].clone();
+                }
                 out.push(m);
             }
         }
@@ -824,5 +837,15 @@ mod integration {
         let corrupt = fs::read_dir(&dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().contains("corrupt"));
         assert!(corrupt);
         assert!(st2.diagnostics.lock().iter().any(|d| d.level == "error"));
+    }
+    #[test]
+    fn frame_list_edits_only_accept_existing_files() {
+        let st = AppState::load(tmp("frames"));
+        let dir = &st.data_dir;
+        assert!(files_exist(dir, "sample-keyboard", &json!(["image.svg", "image.svg"]))); // repeat = hold frame longer
+        assert!(!files_exist(dir, "sample-keyboard", &json!([])));
+        assert!(!files_exist(dir, "sample-keyboard", &json!(["missing.png"])));
+        assert!(!files_exist(dir, "sample-keyboard", &json!(["../../settings.json"])));
+        assert!(!files_exist(dir, "../x", &json!(["image.svg"])));
     }
 }

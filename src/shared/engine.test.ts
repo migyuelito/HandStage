@@ -166,4 +166,33 @@ describe("engine", () => {
     e.handle({ type: "pos", x: 5000, y: -100 }, 1);
     expect(e.cursorNormalized({ x: 0, y: 0, w: 1920, h: 1080 })).toEqual({ x: 1, y: -1 });
   });
+  it("pinned states show without any input (preview only) and respect priority", () => {
+    const { e, base } = setup([
+      { id: "pose", trigger: { type: "manual" }, assetId: "pose", priority: 5 },
+      { trigger: { type: "key", key: "KeyA" }, assetId: "a", priority: 10 },
+    ]);
+    e.pinned.add("pose");
+    expect(base(0)).toBe("pose");
+    e.handle({ type: "key", code: "KeyA", down: true }, 1);
+    expect(base(1)).toBe("a"); // higher priority still wins over a pin
+    e.pinned.clear();
+    e.handle({ type: "key", code: "KeyA", down: false }, 2);
+    expect(base(2)).toBe("idle");
+  });
+
+  it("passes the mapping easing through to the sprite", () => {
+    const { e } = setup([{ trigger: { type: "key", key: "KeyA" }, assetId: "a", easing: "overshoot", transitionMs: 200 }]);
+    e.handle({ type: "key", code: "KeyA", down: true }, 0);
+    const r = e.resolveLayer("el", "ly", "idle", 1).base;
+    expect([r.easing, r.transitionMs]).toEqual(["overshoot", 200]);
+    e.handle({ type: "key", code: "KeyA", down: false }, 2);
+    expect(e.resolveLayer("el", "ly", "idle", 3).base.easing).toBe("overshoot"); // return-to-idle reuses it
+  });
+  it("a manual toggle pose flips on each trigger (hotkey / dashboard / OBS)", () => {
+    const { e, base } = setup([{ id: "pose", trigger: { type: "manual" }, assetId: "pose", behavior: "toggle", priority: 30 }]);
+    e.handle({ type: "trigger", id: "pose" }, 0);
+    expect(base(1000)).toBe("pose");
+    e.handle({ type: "trigger", id: "pose" }, 2000);
+    expect(base(2001)).toBe("idle");
+  });
 });

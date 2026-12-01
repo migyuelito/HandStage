@@ -15,6 +15,7 @@ export type Trigger =
   | { type: "mouseMove" }
   | { type: "manual" };
 
+export type Easing = "ease-out" | "linear" | "ease-in-out" | "overshoot";
 export type MappingMode = "replace" | "overlay";
 /** hold: active while the input is held · oneshot: plays for `duration` after a press · toggle: each press flips it */
 export type MappingBehavior = "hold" | "oneshot" | "toggle";
@@ -43,6 +44,8 @@ export interface Mapping {
   rotate: number;
   scale: number;
   transitionMs: number;
+  /** CSS easing used by the transition. */
+  easing: Easing;
   /** Optional image shown briefly after a held input is released. */
   releaseAssetId: string | null;
   releaseMs: number;

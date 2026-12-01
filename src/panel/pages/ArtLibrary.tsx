@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Upload, Film, Search, Trash2, RefreshCw, FolderOpen, Plus, ImagePlus, X } from "lucide-react";
+import { Upload, Film, Search, Trash2, RefreshCw, FolderOpen, Plus, ImagePlus, X, Play, Pause, ChevronLeft, ChevronRight, CopyPlus } from "lucide-react";
 import { api, errText } from "../api";
 import { AssetThumb } from "../components/AssetPicker";
 import { Card, ConfirmButton, Empty, Field, Modal, NumberInput, Select, Toggle } from "../components/ui";
@@ -17,7 +17,7 @@ export function usageOf(id: string, p: Preset): string[] {
     if (m.assetId === id) out.push(`Mapping “${m.name}”`);
     if (m.releaseAssetId === id) out.push(`Release art of “${m.name}”`);
   }
-  for (const s of p.artSets) for (const [k, v] of Object.entries(s.swaps)) if (k === id || v === id) out.push(`Art set “${s.name}”`);
+  for (const s of p.artSets) for (const [k, v] of Object.entries(s.swaps)) if (k === id || v === id) out.push(`Theme “${s.name}”`);
   return out;
 }
 
@@ -187,7 +187,7 @@ function AssetDetail({ asset, cats, colls, preset, onChange, onDelete, onReplace
   const layerOptions = preset.elements.flatMap((e) => e.layers.map((l) => ({ value: `${e.id}/${l.id}`, label: `${e.name} › ${l.name}` })));
   return (
     <Card title="Artwork">
-      <AnimatedPreview asset={asset} />
+      {asset.kind === "frames" ? <FrameEditor asset={asset} onChange={onChange} /> : <AnimatedPreview asset={asset} />}
       <div className="hint center">{asset.width || "?"} × {asset.height || "?"} px</div>
       <Field label="Name">
         <input value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name !== asset.name && onChange({ name: name.trim() })} />
@@ -287,7 +287,7 @@ function CategoriesModal({ library, onClose }: { library: Library; onClose: () =
   const set = (patch: Partial<Library>) => saveLibrary({ ...library, ...patch });
   return (
     <Modal title="Categories & collections" onClose={onClose}>
-      <p className="hint">Categories describe what an image is (Left paw, Mouse, Effects…). Collections group art sets or outfits. Both are optional and fully yours.</p>
+      <p className="hint">Categories describe what an image is (Left paw, Mouse, Effects…). Collections group themes or outfits. Both are optional and fully yours.</p>
       <div className="grid2">
         <div>
           <span className="field-label">Categories</span>
@@ -311,5 +311,50 @@ function CategoriesModal({ library, onClose }: { library: Library; onClose: () =
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Frame sequence editor: play/scrub, reorder, duplicate (hold longer) and remove frames. */
+function FrameEditor({ asset, onChange }: { asset: Asset; onChange: (p: Partial<Asset>) => void }) {
+  const port = useStore((s) => s.port);
+  const [sel, setSel] = useState(0);
+  const [playing, setPlaying] = useState(true);
+  const files = asset.files;
+  const n = files.length;
+  useEffect(() => {
+    if (!playing || n <= 1) return;
+    const t = window.setInterval(() => setSel((x) => (x + 1) % n), 1000 / Math.max(0.5, asset.fps));
+    return () => clearInterval(t);
+  }, [playing, n, asset.fps]);
+  const i = Math.min(sel, n - 1);
+  const set = (next: string[], focus: number) => { onChange({ files: next, frameCount: next.length }); setSel(focus); setPlaying(false); };
+  const move = (d: number) => { const j = i + d; if (j < 0 || j >= n) return; const f = [...files]; [f[i], f[j]] = [f[j], f[i]]; set(f, j); };
+  const base = artBase(port);
+  return (
+    <div className="frame-editor">
+      <div className="big-thumb checker"><img src={assetUrl(base, asset, files[i])} alt="" /></div>
+      <div className="row gap">
+        <button className="icon-btn small" title={playing ? "Pause" : "Play"} onClick={() => setPlaying((p) => !p)}>{playing ? <Pause size={15} /> : <Play size={15} />}</button>
+        <input type="range" className="grow" min={0} max={n - 1} value={i} onChange={(e) => { setPlaying(false); setSel(+e.target.value); }} />
+        <span className="hint">{i + 1}/{n}</span>
+      </div>
+      <div className="frame-strip">
+        {files.map((f, k) => (
+          <button key={k} className={`frame-cell checker ${k === i ? "sel" : ""}`} onClick={() => { setPlaying(false); setSel(k); }} title={`Frame ${k + 1}`}>
+            <img src={assetUrl(base, asset, f)} alt="" loading="lazy" />
+            <span>{k + 1}</span>
+          </button>
+        ))}
+      </div>
+      <div className="row tight">
+        <button className="icon-btn small" title="Move earlier" disabled={i === 0} onClick={() => move(-1)}><ChevronLeft size={15} /></button>
+        <button className="icon-btn small" title="Move later" disabled={i === n - 1} onClick={() => move(1)}><ChevronRight size={15} /></button>
+        <button className="icon-btn small" title="Duplicate frame (holds it twice as long)" onClick={() => { const f = [...files]; f.splice(i + 1, 0, files[i]); set(f, i + 1); }}><CopyPlus size={15} /></button>
+        <button className="icon-btn small" title="Remove frame" disabled={n <= 1} onClick={() => { const f = files.filter((_, k) => k !== i); set(f, Math.max(0, i - 1)); }}><Trash2 size={15} /></button>
+        <span className="grow" />
+        <button className="btn small ghost" title="Reverse order" onClick={() => set([...files].reverse(), 0)}>Reverse</button>
+        <button className="btn small ghost" title="Append reversed frames for a ping-pong loop" disabled={n < 3} onClick={() => set([...files, ...files.slice(1, -1).reverse()], 0)}>Ping-pong</button>
+      </div>
+    </div>
   );
 }

@@ -11,7 +11,7 @@
 //   * Nothing active → the layer's idle image.
 // Art sets swap asset ids at the very end, so one mapping works for every set.
 
-import type { Asset, InputEvent, Library, LiveSettings, Mapping, Preset, Trigger } from "./types";
+import type { Asset, Easing, InputEvent, Library, LiveSettings, Mapping, Preset, Trigger } from "./types";
 
 export interface MappingRuntime {
   cond: boolean;      // trigger condition currently true
@@ -31,6 +31,7 @@ export interface ResolvedSprite {
   rotate: number;
   scale: number;
   transitionMs: number;
+  easing: Easing;
   visible: boolean;
 }
 
@@ -55,6 +56,8 @@ export class Engine {
   lastMove = -Infinity;
   pos: { x: number; y: number } | null = null;
   rt = new Map<string, MappingRuntime>();
+  /** Preview-only: mappings forced on without any input (never set in the OBS overlay). */
+  pinned = new Set<string>();
   private groupKeys = new Map<string, Set<string>>();
 
   setPreset(preset: Preset, library: Library) {
@@ -208,6 +211,7 @@ export class Engine {
 
   isActive(m: Mapping, now: number): boolean {
     if (!m.enabled || !this.artSetOk(m)) return false;
+    if (this.pinned.has(m.id)) return true;
     const r = this.rt.get(m.id);
     if (!r) return false;
     switch (m.behavior) {
@@ -245,7 +249,7 @@ export class Engine {
           overlays.push({
             key: m.id, assetId: this.swap(m.assetId), start: r?.since ?? 0, loop: m.loop,
             offsetX: m.offsetX, offsetY: m.offsetY, rotate: m.rotate, scale: m.scale,
-            transitionMs: m.transitionMs, visible: active,
+            transitionMs: m.transitionMs, easing: m.easing, visible: active,
           });
           continue;
         }
@@ -272,24 +276,25 @@ export class Engine {
       base = {
         key: "base", assetId: this.swap(asset), start: winnerSince, loop: winner.loop,
         offsetX: winner.offsetX, offsetY: winner.offsetY, rotate: winner.rotate, scale: winner.scale,
-        transitionMs: winner.transitionMs, visible: asset !== null,
+        transitionMs: winner.transitionMs, easing: winner.easing, visible: asset !== null,
       };
     } else {
+      const last = this.lastReplace(elementId, layerId);
       base = {
         key: "base", assetId: this.swap(idleAsset), start: 0, loop: true,
-        offsetX: 0, offsetY: 0, rotate: 0, scale: 1, transitionMs: this.lastTransition(elementId, layerId), visible: idleAsset !== null,
+        offsetX: 0, offsetY: 0, rotate: 0, scale: 1, transitionMs: last?.transitionMs ?? 0, easing: last?.easing ?? "ease-out", visible: idleAsset !== null,
       };
     }
     return { base, overlays };
   }
 
   /** Returning to idle uses the transition of the mapping that just ended. */
-  private lastTransition(elementId: string, layerId: string): number {
-    let best = 0, t = 0;
+  private lastReplace(elementId: string, layerId: string): Mapping | null {
+    let best = 0, t: Mapping | null = null;
     for (const m of this.preset?.mappings ?? []) {
       if (m.elementId === elementId && m.layerId === layerId && m.mode === "replace") {
         const s = this.rt.get(m.id)?.since ?? 0;
-        if (s >= best) { best = s; t = m.transitionMs; }
+        if (s >= best) { best = s; t = m; }
       }
     }
     return t;

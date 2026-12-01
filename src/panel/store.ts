@@ -9,7 +9,7 @@ import { Connection, toInput, type ConnState } from "../shared/connection";
 import { assetUrl } from "../shared/renderer";
 
 export type Page =
-  | "dashboard" | "preview" | "library" | "mapping" | "animation" | "layout"
+  | "dashboard" | "preview" | "library" | "states" | "mapping" | "animation" | "layout"
   | "presets" | "hotkeys" | "obs" | "settings";
 
 export interface Toast { id: number; kind: "info" | "error" | "success"; text: string }
@@ -26,6 +26,8 @@ interface State {
   conn: ConnState;
   screen: ScreenRect;
   toasts: Toast[];
+  /** Mapping the Input Mapping page should open with (set by other pages). */
+  focusMapping: string | null;
   setPage: (p: Page) => void;
   toast: (text: string, kind?: Toast["kind"]) => void;
   dismiss: (id: number) => void;
@@ -72,6 +74,7 @@ export const useStore = create<State>((set, get) => ({
   conn: "connecting",
   screen: { x: 0, y: 0, w: 1920, h: 1080 },
   toasts: [],
+  focusMapping: null,
 
   setPage: (page) => set({ page }),
 

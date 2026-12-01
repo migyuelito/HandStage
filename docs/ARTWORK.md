@@ -41,11 +41,24 @@ HandStage never requires a particular art style or a fixed number of images. One
    - **On release**: an optional short "lifting off" frame.
 5. Test it with the **Live Preview** simulator, or press real keys and watch active mappings glow in the mapping list.
 
-## 4. Art sets (alternate outfits)
+## 4. Art States board, poses and previewing
 
-**Presets → Art sets** creates sets like *Day / Night / Winter*. For each image used in the preset, choose a replacement. Mappings stay the same, and HandStage swaps images on the fly. Switch with a Dashboard button or the **Next art set** hotkey. A mapping can also be limited to one art set.
+**Art States** shows every element and layer, with its idle art and every state that can change it.
+- Click a thumbnail to swap art; edit the name and priority inline; toggle a state on or off; hide or show layers (live in OBS).
+- 📌 **Pin** a state to see it in the preview with no keyboard or mouse input. Pin several to check how they combine. Pins never reach OBS.
+- **+ Pose** adds an *alternate pose* for that layer: a manual-trigger toggle state with high priority. Fire it with the ⚡ button, the Dashboard, or a hotkey (**Hotkeys → Trigger custom animation**). Use it for alternate hand poses (peace sign, waving), mouse poses, or alternate keyboard art.
+- **Duplicate** a state to make a variant.
+- ✎ opens the full editor (easing, offsets, release frame…).
 
-## 5. Sharing
+## 5. Frame sequence editor
+
+Select a frame-sequence asset in the Art Library to play and scrub it, reorder frames, **duplicate** a frame (shows it twice as long, which is how you set per-frame timing), remove frames, **Reverse**, or **Ping-pong** (appends the frames backwards for a smooth back-and-forth loop). Changes apply live everywhere the animation is used.
+
+## 6. Themes (complete alternate artwork)
+
+**Presets → Themes** creates themes like *Day / Night / Winter*. For each image used in the preset, choose a replacement. Mappings stay the same, and HandStage swaps images on the fly. Switch with a Dashboard button or the **Next art set** hotkey. A mapping can also be limited to one theme. Themes live inside the preset, so exporting a preset exports its themes and (with **Include artwork**) all their images.
+
+## 7. Sharing
 
 **Presets → Export** creates a `.hspreset` file. With **Include artwork** on, every image the preset uses is packed inside. Anyone can import it via **Presets → Import**, or by dragging the file onto the window.
 

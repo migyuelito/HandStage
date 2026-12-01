@@ -20,6 +20,8 @@ export interface RendererOptions {
   onMissingAsset?: (assetId: string) => void;
 }
 
+const EASING: Record<string, string> = { "ease-out": "ease-out", linear: "linear", "ease-in-out": "ease-in-out", overshoot: "cubic-bezier(.34,1.56,.64,1)" };
+
 export function assetUrl(base: string, asset: Asset, file = asset.files[0]) {
   return `${base}/art/${asset.id}/${encodeURIComponent(file ?? "")}`;
 }
@@ -34,6 +36,7 @@ class Sprite {
   private loop = true;
   private visible: boolean | null = null;
   private transition = -1;
+  private easing = "";
   constructor(private host: HTMLElement, private r: Renderer, private isOverlay: boolean) {}
 
   set(s: ResolvedSprite, now: number) {
@@ -51,9 +54,11 @@ class Sprite {
     if (!this.node) return;
     const animOn = this.r.live.animationsEnabled;
     const tms = animOn ? s.transitionMs : 0;
-    if (tms !== this.transition) {
+    if (tms !== this.transition || s.easing !== this.easing) {
+      this.easing = s.easing;
       this.transition = tms;
-      this.node.style.transition = tms > 0 ? `transform ${tms}ms ease-out, opacity ${tms}ms ease-out` : "none";
+      const ease = EASING[s.easing] ?? "ease-out";
+      this.node.style.transition = tms > 0 ? `transform ${tms}ms ${ease}, opacity ${tms}ms ${ease}` : "none";
     }
     const tf = `translate(-50%,-50%) translate(${s.offsetX}px,${s.offsetY}px) rotate(${s.rotate}deg) scale(${s.scale})`;
     if (tf !== this.transform) {

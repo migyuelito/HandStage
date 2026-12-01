@@ -15,8 +15,12 @@ It is separate from your VTuber model. It does not need a webcam, face tracking,
 - **Flexible mapping**: *when* (a key, combo, group, any key, mouse button, scroll, movement, or a manual trigger) → *show* (an image on a layer) → *how* (replace or overlay; hold, play once, or toggle), plus priority, offset, rotation, scale, transition, and a release frame.
 - **Layered states**: holding W + A + Shift + left click shows the right combination. Releasing one key falls back to whatever is still held, never wrongly back to idle.
 - **Live control**: show/hide, art sets, presets, element and layer toggles, custom animations, and emergency stop. Use the Dashboard, the tray, or global hotkeys; OBS updates instantly with no refresh.
+- **Art States board**: every element → layer → idle art and states on one screen. Swap art inline, set priorities, toggle layers, and pin any state into the preview without pressing a key. One click adds an alternate hand, mouse or keyboard pose.
+- **Frame sequence editor**: play and scrub frames, reorder, duplicate (to hold a frame longer), remove, reverse, ping-pong.
+- **Themes**: complete alternate artwork (Day/Night/outfits) that swaps any image without touching mappings, with live switching from the Dashboard or hotkeys.
+- **Transitions**: per-state duration and easing (smooth, linear, in-out, bouncy overshoot), plus a global animation speed.
 - **Visual layout editor**: drag, scale, rotate, align, lock, grid and snapping, undo/redo, any canvas size.
-- **Presets and art sets**: switch whole setups live. Export a `.hspreset` that bundles its artwork to share with others.
+- **Presets and themes**: switch whole setups live. Export a `.hspreset` that bundles its artwork to share with others.
 - **Private by design**: not a keylogger (see [Privacy](#privacy)).
 - **Lightweight**: about 0% CPU when idle. Only changed DOM nodes update, and animation frames only run while something is animating.
 

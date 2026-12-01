@@ -56,6 +56,7 @@ export function normalizeMapping(m: any): Mapping {
     rotate: num(o.rotate, 0, -360, 360),
     scale: num(o.scale, 1, 0.01, 20),
     transitionMs: num(o.transitionMs, 60, 0, 5000),
+    easing: ["linear", "ease-in-out", "overshoot"].includes(o.easing) ? o.easing : "ease-out",
     releaseAssetId: strOrNull(o.releaseAssetId),
     releaseMs: num(o.releaseMs, 120, 0, 10000),
   };

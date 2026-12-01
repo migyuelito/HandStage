@@ -32,6 +32,20 @@ Test date: 2026-11-30 · Windows 11 Pro (build 26300) · Intel i9-13900K · Node
 
 **Rust**: scan code → physical key names (incl. extended keys, numpad vs arrows); vk fallback; hotkey modifier normalisation; image sniffing rejects mislabelled files; natural frame ordering; referenced-asset discovery including art-set swap keys; first-run sample install and relevant-key filter; import validation (good PNG accepted, fake PNG and .txt rejected); frame-sequence import; replace keeps the id but changes the file name; delete removes files; `.hspreset` export with artwork → import into a fresh profile (14 images restored, id collision handled); backup → delete → restore; cannot delete the last preset; corrupted `settings.json` is moved aside, defaults load, and an error is logged.
 
+## Second pass — advanced artwork & live states
+
+| Feature | Result | How it was verified |
+|---|---|---|
+| Engine: pinned preview states | **pass** | Unit test (a pin shows without input; a higher-priority live input still wins). In the browser: pinning "D reach" rendered the pressed paw at +40/−4; pinning the click + glow states rendered both together |
+| Engine: easing | **pass** | Unit test (easing reaches the sprite and is reused when returning to idle) |
+| Manual toggle poses | **pass** | Unit test (each trigger flips the pose); "+ Pose" in the UI created a manual toggle state, auto-pinned, with a live ⚡ button |
+| Art States board | **pass (visual)** | All 16 states + 5 idle cards listed per element/layer; inline art, priority, enable and layer toggles render |
+| Frame editor | **pass** | In the browser: move later, duplicate, remove and ping-pong produced the expected frame orders. Rust test: file-list edits only accept existing plain file names in that asset's folder (rejects empty lists, missing files, `../` traversal, bad ids) |
+| Themes rename | **pass** | UI labels only; the data format is unchanged, so existing presets load as before |
+| Regression | **pass** | 19/19 engine tests, 11/11 Rust tests, `tsc` clean, release build + installers rebuilt |
+
+Not verified in this pass: saving frame-editor changes through the native app (the dev shim doesn't persist; the Rust validator and merge path are unit-tested).
+
 ## Not verified automatically
 
 These were implemented and compile and type-check, but were not driven end-to-end in the native window:

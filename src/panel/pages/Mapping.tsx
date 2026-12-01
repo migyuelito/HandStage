@@ -47,7 +47,7 @@ function defaultTrigger(type: Trigger["type"], p: Preset): Trigger {
 
 export function MappingPage() {
   const { preset, library, editPreset } = useStore();
-  const [selId, setSelId] = useState<string | null>(null);
+  const [selId, setSelId] = useState<string | null>(useStore.getState().focusMapping);
   const [q, setQ] = useState("");
   const [elFilter, setElFilter] = useState("");
   const [renderer, setRenderer] = useState<Renderer | null>(null);
@@ -225,9 +225,13 @@ function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m
             <NumberInput value={m.duration} min={0} suffix="ms" onChange={(v) => update((x) => { x.duration = v; })} />
           </Field>
           <Field label="Transition"><NumberInput value={m.transitionMs} min={0} max={5000} suffix="ms" onChange={(v) => update((x) => { x.transitionMs = v; })} /></Field>
-          <Field label="Art set">
+          <Field label="Easing">
+            <Select value={m.easing} onChange={(v) => update((x) => { x.easing = v; })}
+              options={[{ value: "ease-out", label: "Smooth stop" }, { value: "linear", label: "Linear" }, { value: "ease-in-out", label: "Smooth in & out" }, { value: "overshoot", label: "Bouncy overshoot" }]} />
+          </Field>
+          <Field label="Theme">
             <Select value={m.artSetId ?? ""} onChange={(v) => update((x) => { x.artSetId = v || null; })}
-              options={[{ value: "", label: "All art sets" }, ...preset.artSets.map((a) => ({ value: a.id, label: `Only “${a.name}”` }))]} />
+              options={[{ value: "", label: "All themes" }, ...preset.artSets.map((a) => ({ value: a.id, label: `Only “${a.name}”` }))]} />
           </Field>
           <div className="field"><span className="field-label">&nbsp;</span><Toggle label="Loop frames" checked={m.loop} onChange={(v) => update((x) => { x.loop = v; })} /></div>
         </div>

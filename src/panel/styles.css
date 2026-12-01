@@ -356,3 +356,31 @@ details code { background: var(--bg2); padding: 1px 5px; border-radius: 5px; col
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: #34304a; border-radius: 10px; border: 2px solid var(--bg); }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- art states ---------- */
+.states-layout { display: grid; grid-template-columns: 420px 1fr; gap: 16px; align-items: start; }
+.states-preview { position: sticky; top: 0; }
+.states-canvas { height: 300px; }
+.state-layer { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.state-layer.hidden-layer { opacity: 0.55; }
+.state-layer-head { display: flex; align-items: center; gap: 8px; }
+.state-layer-head .hint { margin-right: auto; }
+.state-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.state-card { border: 1px solid var(--line); border-radius: 11px; background: var(--bg2); padding: 9px; display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.state-card.idle { border-style: dashed; }
+.state-card.pinned { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+.state-card.off { opacity: 0.5; }
+.state-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.state-name { background: transparent; border-color: transparent; font-weight: 650; padding: 3px 5px; }
+.state-name:hover { border-color: var(--line); }
+.state-trigger { font-size: 12px; font-weight: 650; color: var(--accent2); }
+@media (max-width: 1250px) { .states-layout { grid-template-columns: 1fr; } .states-preview { position: static; } }
+
+/* ---------- frame editor ---------- */
+.frame-editor { display: flex; flex-direction: column; gap: 8px; }
+.frame-strip { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 4px; }
+.frame-cell { flex: 0 0 52px; height: 60px; border-radius: 8px; border: 2px solid var(--line); padding: 2px; display: flex; flex-direction: column; align-items: center; }
+.frame-cell img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; }
+.frame-cell span { font-size: 10px; color: var(--muted); }
+.frame-cell.sel { border-color: var(--accent); }
+.chip-toggle.small { padding: 4px 9px; font-size: 12px; border-radius: 8px; }

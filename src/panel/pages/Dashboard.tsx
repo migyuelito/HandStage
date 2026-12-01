@@ -26,7 +26,7 @@ export function Dashboard() {
         <Stat icon={<Mouse />} label="Mouse" value={mouseOn ? "On" : "Off"} tone={mouseOn ? "ok" : "idle"} />
         <Stat icon={<Radio />} label="OBS overlay" value={status?.overlayClients ? `${status.overlayClients} connected` : "Not connected"} tone={status?.overlayClients ? "ok" : "idle"} onClick={() => setPage("obs")} />
         <Stat icon={<Layers />} label="Preset" value={preset.name} onClick={() => setPage("presets")} />
-        <Stat icon={<Palette />} label="Art set" value={artSet?.name ?? "—"} />
+        <Stat icon={<Palette />} label="Theme" value={artSet?.name ?? "—"} />
         <Stat icon={<Eye />} label="Overlay" value={settings.overlayVisible ? "Visible" : "Hidden"} tone={settings.overlayVisible ? "ok" : "warn"} />
       </div>
 
@@ -66,11 +66,14 @@ export function Dashboard() {
 
           <Card title="Elements" actions={<button className="btn ghost small" onClick={() => action("resetStates")} title="Clear stuck states"><RotateCcw size={14} /> Reset states</button>}>
             {preset.elements.length === 0 && <p className="hint">No elements yet. Add some in the Layout Editor.</p>}
-            <div className="chip-toggles">
-              {preset.elements.map((el) => (
-                <button key={el.id} className={`chip-toggle ${el.visible ? "on" : ""}`} onClick={() => action("toggleElement", el.id)}>{el.name}</button>
-              ))}
-            </div>
+            {preset.elements.map((el) => (
+              <div key={el.id} className="chip-toggles">
+                <button className={`chip-toggle ${el.visible ? "on" : ""}`} onClick={() => action("toggleElement", el.id)}>{el.name}</button>
+                {el.layers.length > 1 && el.layers.map((l) => (
+                  <button key={l.id} className={`chip-toggle small ${l.visible ? "on" : ""}`} title="Toggle layer" onClick={() => action("toggleLayer", `${el.id}/${l.id}`)}>{l.name}</button>
+                ))}
+              </div>
+            ))}
           </Card>
         </div>
 
@@ -86,7 +89,7 @@ export function Dashboard() {
               {presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </Card>
-          <Card title="Art set">
+          <Card title="Theme">
             <div className="chip-toggles">
               {preset.artSets.map((a) => (
                 <button key={a.id} className={`chip-toggle ${a.id === preset.activeArtSetId ? "on" : ""}`} onClick={() => action("switchArtSet", a.id)}>{a.name}</button>

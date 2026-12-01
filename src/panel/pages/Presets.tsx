@@ -81,9 +81,9 @@ export function PresetsPage() {
           <Toggle label="Include artwork when exporting" hint="Packs every referenced image into the .hspreset file so others can use it directly." checked={includeArt} onChange={setIncludeArt} />
         </Card>
 
-        <Card title={<><Palette size={16} /> Art sets <span className="hint">— alternate artwork for “{preset.name}”</span></>}
-          actions={<button className="btn small" onClick={() => { const id = uid(); editPreset((p) => { p.artSets.push({ id, name: `Art set ${p.artSets.length + 1}`, swaps: {} }); }); setArtSetSel(id); }}><Plus size={14} /> New art set</button>}>
-          <p className="hint">An art set swaps images without touching your mappings: “when the Day left paw would show, show the Night left paw instead”. Switch sets live from the Dashboard or a hotkey.</p>
+        <Card title={<><Palette size={16} /> Themes <span className="hint">— complete alternate artwork for “{preset.name}”</span></>}
+          actions={<button className="btn small" onClick={() => { const id = uid(); editPreset((p) => { p.artSets.push({ id, name: `Theme ${p.artSets.length + 1}`, swaps: {} }); }); setArtSetSel(id); }}><Plus size={14} /> New theme</button>}>
+          <p className="hint">A theme swaps any images — hands, mouse, keyboard, effects — without touching your mappings: “when the Day left paw would show, show the Night left paw instead”. Switch themes live from the Dashboard or a hotkey (Hotkeys → Next theme / Switch to theme).</p>
           <div className="chip-toggles">
             {preset.artSets.map((a) => (
               <button key={a.id} className={`chip-toggle ${a.id === artSet.id ? "on" : ""}`} onClick={() => setArtSetSel(a.id)}>
