@@ -53,6 +53,28 @@ interface Contribution {
   scale: number;
 }
 
+/** Built-in mappings for parts bound to device inputs (ids are "bind:<componentId>"). */
+export function bindMappings(p: Preset): Mapping[] {
+  const out: Mapping[] = [];
+  for (const c of p.components) {
+    const b = c.bind;
+    if (!b) continue;
+    const pr = c.press;
+    const trigger: Trigger =
+      b.kind === "key" ? { type: "key", key: b.code }
+      : b.kind === "mouse" ? (b.button === "any" ? { type: "mouseAny" } : { type: "mouse", button: b.button })
+      : { type: "wheel", dir: b.dir };
+    out.push({
+      id: `bind:${c.id}`, name: `${c.name} (bound)`, enabled: true, trigger, componentId: c.id, poseId: null, artSetId: null,
+      assetId: pr.assetId, keepImage: pr.mode === "replace" && pr.keepImage, mode: pr.mode,
+      behavior: b.kind === "wheel" ? "oneshot" : "hold", duration: b.kind === "wheel" ? p.mouse.scrollMs : 0,
+      priority: pr.priority, loop: true, offsetX: pr.dx, offsetY: pr.dy, rotate: pr.rotation, scale: pr.scale,
+      transitionMs: pr.transitionMs, easing: pr.easing, releaseAssetId: pr.releaseAssetId, releaseMs: pr.releaseMs,
+    });
+  }
+  return out;
+}
+
 export const DEFAULT_LIVE: LiveSettings = {
   overlayVisible: true, animationsEnabled: true, trackingPaused: false, keyboardEnabled: true,
   mouseButtonsEnabled: true, mouseMoveEnabled: true, scrollEnabled: true, privacyMode: false,
@@ -68,6 +90,8 @@ export class Engine {
   anyCount = 0;
   lastMove = -Infinity;
   pos: { x: number; y: number } | null = null;
+  /** The preset's mappings plus those generated from bound parts. */
+  mappings: Mapping[] = [];
   /** Last press/release time per key and last mouse activity (used by hand routing). */
   keyTimes = new Map<string, number>();
   lastMouseActivity = -Infinity;
@@ -93,7 +117,9 @@ export class Engine {
     this.byTarget = new Map();
     const add = (id: string, c: Contribution) => { if (!this.byTarget.has(id)) this.byTarget.set(id, []); this.byTarget.get(id)!.push(c); };
     const poses = new Map((preset.poses ?? []).map((p) => [p.id, p]));
-    for (const m of [...preset.mappings].sort((a, b) => a.priority - b.priority)) {
+    // Parts bound to a key / mouse button / wheel behave like mappings of their own.
+    this.mappings = [...preset.mappings, ...bindMappings(preset)];
+    for (const m of [...this.mappings].sort((a, b) => a.priority - b.priority)) {
       if (m.poseId) {
         for (const e of poses.get(m.poseId)?.entries ?? []) {
           add(e.componentId, { m, fromPose: true, assetId: e.assetId, keepImage: e.keepImage, offsetX: e.dx, offsetY: e.dy, rotate: e.rotation, scale: e.scale });
@@ -113,7 +139,7 @@ export class Engine {
       return [h.id, new HandController(h)];
     }));
     // Drop runtimes for deleted mappings; keep others so edits don't flicker.
-    const ids = new Set(preset.mappings.map((m) => m.id));
+    const ids = new Set(this.mappings.map((m) => m.id));
     for (const id of [...this.rt.keys()]) if (!ids.has(id)) this.rt.delete(id);
     this.evaluate(now);
   }
@@ -147,7 +173,7 @@ export class Engine {
         break;
       case "wheel":
         this.lastMouseActivity = now;
-        this.pulse((t) => t.type === "wheel" && t.dir === ev.dir, now, this.preset?.mouse.scrollMs ?? 250);
+        this.pulse((t) => t.type === "wheel" && (t.dir === ev.dir || t.dir === "any"), now, this.preset?.mouse.scrollMs ?? 250);
         return true;
       case "pos": {
         const moved = !this.pos || this.pos.x !== ev.x || this.pos.y !== ev.y;
@@ -197,6 +223,7 @@ export class Engine {
       }
       case "anyKey": return this.anyCount > 0 || this.keys.size > 0;
       case "mouse": return this.buttons.has(t.button);
+      case "mouseAny": return this.buttons.size > 0;
       case "mouseMove": return now - this.lastMove < (this.preset?.mouse.idleMs ?? 300);
       default: return false; // wheel + manual are impulses
     }
@@ -234,7 +261,7 @@ export class Engine {
   /** Impulse triggers (wheel ticks, manual triggers) rise and fall instantly. */
   private pulse(match: ((t: Trigger) => boolean) | null, now: number, holdMs: number, id?: string) {
     if (!this.preset) return;
-    for (const m of this.preset.mappings) {
+    for (const m of this.mappings) {
       if (!m.enabled || !this.artSetOk(m)) continue;
       const hit = id ? m.id === id : match!(m.trigger);
       if (!hit) continue;
@@ -256,7 +283,7 @@ export class Engine {
   /** Re-evaluates trigger conditions and fires edges. Call after input and on animation frames. */
   evaluate(now: number) {
     if (!this.preset) return;
-    for (const m of this.preset.mappings) {
+    for (const m of this.mappings) {
       if (!m.enabled) continue;
       if (m.trigger.type === "wheel" || m.trigger.type === "manual") continue;
       const r = this.runtime(m.id);
@@ -272,7 +299,13 @@ export class Engine {
 
   private handsBusy = false;
 
-  /** Routed pose for a hand's root part (overrides its x/y/rotation/scale), if any. */
+  /** True while a bound part's input is pressed (used to light up key labels). */
+  bindActive(componentId: string, now: number): boolean {
+    const m = this.byTarget.get(componentId)?.find((c) => c.m.id === `bind:${componentId}`)?.m;
+    return !!m && this.isActive(m, now);
+  }
+
+    /** Routed pose for a hand's root part (overrides its x/y/rotation/scale), if any. */
   handPose(componentId: string): HandPose | undefined {
     for (const h of this.hands.values()) if (h.active && h.def.componentId === componentId) return h.pose;
     return undefined;

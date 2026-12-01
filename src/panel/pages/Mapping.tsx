@@ -18,7 +18,8 @@ export function triggerLabel(t: Trigger, p: Preset): string {
     case "group": return `Group: ${p.groups.find((g) => g.id === t.groupId)?.name ?? "?"}`;
     case "anyKey": return "Any key";
     case "mouse": return `${t.button[0].toUpperCase()}${t.button.slice(1)} mouse button`;
-    case "wheel": return `Scroll ${t.dir}`;
+    case "wheel": return t.dir === "any" ? "Scroll (any direction)" : `Scroll ${t.dir}`;
+    case "mouseAny": return "Any mouse button";
     case "mouseMove": return "Mouse moving";
     case "manual": return "Manual / hotkey";
   }
@@ -30,6 +31,7 @@ const TRIGGER_TYPES: { value: Trigger["type"]; label: string }[] = [
   { value: "group", label: "Key group (any key in group)" },
   { value: "anyKey", label: "Any key" },
   { value: "mouse", label: "Mouse button" },
+  { value: "mouseAny", label: "Any mouse button" },
   { value: "wheel", label: "Scroll wheel" },
   { value: "mouseMove", label: "Mouse movement" },
   { value: "manual", label: "Manual / hotkey / button" },
@@ -179,7 +181,7 @@ function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m
           {t.type === "wheel" && (
             <Field label="Direction">
               <Select value={t.dir} onChange={(d) => update((x) => { x.trigger = { type: "wheel", dir: d }; })}
-                options={[{ value: "up", label: "Up" }, { value: "down", label: "Down" }, { value: "left", label: "Tilt left" }, { value: "right", label: "Tilt right" }]} />
+                options={[{ value: "any", label: "Any direction" }, { value: "up", label: "Up" }, { value: "down", label: "Down" }, { value: "left", label: "Tilt left" }, { value: "right", label: "Tilt right" }]} />
             </Field>
           )}
           {t.type === "manual" && <div className="hint">Fire it from the Dashboard, the Live Preview, or a hotkey (Hotkeys → “Trigger custom animation”).</div>}

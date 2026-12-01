@@ -58,6 +58,9 @@ See HANDSTAGE_TEST_PLAN.md › Phase 3 results: 57 TS + 17 Rust tests, the pose 
 ## Phase 4 — input engine and device routing
 See HANDSTAGE_TEST_PLAN.md › Phase 4 results: 76 TS + 18 Rust tests (hand state machine with fake time, engine integration, editing helpers, privacy filter for routing keys) and a live preview run of the full routing flow.
 
+## Phase 5 — keyboard and mouse component rigging
+See HANDSTAGE_TEST_PLAN.md › Phase 5 results: 88 TS + 19 Rust tests, generators driven through the UI (104 keys + 8 mouse parts), simultaneous input, and input-to-render timing in a real DOM (median 0.2 ms with 124 parts).
+
 ## Not verified automatically
 
 These were implemented and compile and type-check, but were not driven end-to-end in the native window:

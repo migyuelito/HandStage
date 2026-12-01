@@ -1,0 +1,126 @@
+// Device rig generators: a keyboard made of individual bound keys, and a
+// mouse made of bound parts. Everything they create is ordinary components,
+// so users can restyle, move, delete or re-bind any part afterwards. Using a
+// single keyboard / mouse image instead keeps working exactly as before.
+
+import { KEYBOARD_ROWS, NAV_ROWS, NUMPAD_ROWS, keyLabel, type VKey } from "./keys";
+import { addComponent } from "./rigOps";
+import { normalizeLabel, normalizePress } from "./schema";
+import type { Library, Preset } from "./types";
+
+export interface KeyboardOptions {
+  name?: string;
+  x?: number;
+  y?: number;
+  /** Size of one key unit in px (a standard key is 1 unit). */
+  unit?: number;
+  gap?: number;
+  sections?: { main?: boolean; nav?: boolean; numpad?: boolean };
+  /** Only create these keys (e.g. a zone or key group). Positions keep their keyboard layout. */
+  onlyKeys?: string[];
+  keycapAssetId?: string | null;
+  pressedAssetId?: string | null;
+  bodyAssetId?: string | null;
+  labels?: boolean;
+}
+
+interface Placed { code: string; x: number; y: number; w: number; h: number }
+
+/** Lays out key rows (in units) into px rectangles. */
+function place(rows: VKey[][], unit: number, gap: number, ox: number): Placed[] {
+  const out: Placed[] = [];
+  rows.forEach((row, ri) => {
+    let x = 0;
+    for (const k of row) {
+      x += (k.gap ?? 0) * unit;
+      const w = (k.w ?? 1) * unit - gap;
+      out.push({ code: k.code, x: ox + x + w / 2, y: ri * unit + (unit - gap) / 2, w, h: unit - gap });
+      x += (k.w ?? 1) * unit;
+    }
+  });
+  return out;
+}
+
+const rowsWidth = (rows: VKey[][], unit: number) => Math.max(...rows.map((r) => r.reduce((s, k) => s + ((k.w ?? 1) + (k.gap ?? 0)) * unit, 0)));
+
+/** Creates a keyboard group with one bound key part per physical key. Returns the group id. */
+export function generateKeyboard(p: Preset, lib: Library, opts: KeyboardOptions = {}): string {
+  const unit = opts.unit ?? 38, gap = opts.gap ?? 4;
+  const sec = { main: true, nav: false, numpad: false, ...opts.sections };
+  let placed: Placed[] = [];
+  let ox = 0;
+  const block = (rows: VKey[][], on: boolean | undefined) => {
+    if (!on) return;
+    placed = placed.concat(place(rows, unit, gap, ox));
+    ox += rowsWidth(rows, unit) + unit * 0.5;
+  };
+  block(KEYBOARD_ROWS, sec.main);
+  block(NAV_ROWS, sec.nav);
+  block(NUMPAD_ROWS, sec.numpad);
+  if (opts.onlyKeys) {
+    const want = new Set(opts.onlyKeys);
+    placed = placed.filter((k) => want.has(k.code));
+  }
+  // centre the keys on the group origin
+  const minX = Math.min(...placed.map((k) => k.x - k.w / 2)), maxX = Math.max(...placed.map((k) => k.x + k.w / 2));
+  const minY = Math.min(...placed.map((k) => k.y - k.h / 2)), maxY = Math.max(...placed.map((k) => k.y + k.h / 2));
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+
+  const group = addComponent(p, { name: opts.name ?? "Keyboard", type: "keyboard", x: opts.x ?? Math.round(p.canvas.width / 2), y: opts.y ?? Math.round(p.canvas.height / 2) });
+  if (opts.bodyAssetId) addComponent(p, { name: "Keyboard body", type: "keyboard body", parentId: group.id, assetId: opts.bodyAssetId });
+  const cap = opts.keycapAssetId ? lib.assets.find((a) => a.id === opts.keycapAssetId) : undefined;
+  for (const k of placed) {
+    // keycap art is stretched to the key's size; with no art the label draws a keycap
+    const sx = cap?.width ? k.w / cap.width : 1, sy = cap?.height ? k.h / cap.height : 1;
+    addComponent(p, {
+      name: keyLabel(k.code), type: "key", parentId: group.id,
+      x: Math.round((k.x - cx) * 10) / 10, y: Math.round((k.y - cy) * 10) / 10,
+      assetId: opts.keycapAssetId ?? null, scaleX: sx, scaleY: sy,
+      bind: { kind: "key", code: k.code },
+      press: normalizePress(opts.pressedAssetId
+        ? { keepImage: false, assetId: opts.pressedAssetId, dy: 2, transitionMs: 30 }
+        : { keepImage: true, dy: 3, scale: 0.94, transitionMs: 40 }),
+      label: opts.labels === false ? null : normalizeLabel({
+        text: keyLabel(k.code), style: cap ? "text" : "keycap",
+        width: k.w, height: k.h, size: Math.max(8, Math.round(unit * 0.3)) / Math.min(sx, sy),
+      }),
+    });
+  }
+  return group.id;
+}
+
+export interface MouseOptions {
+  name?: string;
+  x?: number;
+  y?: number;
+  /** Art per part (all optional). Buttons/wheel/lighting art is shown while pressed (as a glow over the body). */
+  art?: Partial<Record<"body" | "left" | "right" | "middle" | "wheel" | "x1" | "x2" | "lighting", string | null>>;
+}
+
+/** Creates a mouse group: body + bound buttons, wheel, side buttons and lighting. Returns the group id. */
+export function generateMouse(p: Preset, opts: MouseOptions = {}): string {
+  const art = opts.art ?? {};
+  const group = addComponent(p, { name: opts.name ?? "Mouse", type: "mouse", x: opts.x ?? Math.round(p.canvas.width * 0.8), y: opts.y ?? Math.round(p.canvas.height * 0.6) });
+  addComponent(p, { name: "Mouse body", type: "mouse body", parentId: group.id, assetId: art.body ?? null, label: art.body ? null : normalizeLabel({ text: "", style: "keycap", width: 110, height: 170 }) });
+  const parts: [string, string, number, number, { kind: "mouse"; button: "left" | "right" | "middle" | "x1" | "x2" | "any" } | { kind: "wheel"; dir: "any" }, string][] = [
+    ["Left button", "left", -26, -50, { kind: "mouse", button: "left" }, "L"],
+    ["Right button", "right", 26, -50, { kind: "mouse", button: "right" }, "R"],
+    ["Middle button", "middle", 0, -72, { kind: "mouse", button: "middle" }, "M"],
+    ["Scroll wheel", "wheel", 0, -45, { kind: "wheel", dir: "any" }, "⇕"],
+    ["Side button (back)", "x1", -58, 0, { kind: "mouse", button: "x1" }, "◀"],
+    ["Side button (forward)", "x2", -58, 28, { kind: "mouse", button: "x2" }, "▶"],
+    ["Lighting", "lighting", 0, 60, { kind: "mouse", button: "any" }, "✦"],
+  ];
+  for (const [name, key, x, y, bind, glyph] of parts) {
+    const a = art[key as keyof typeof art] ?? null;
+    addComponent(p, {
+      name, type: key === "lighting" ? "mouse lighting" : key === "wheel" ? "scroll wheel" : "mouse button", parentId: group.id, x: a ? 0 : x, y: a ? 0 : y,
+      bind,
+      // with art: idle shows nothing, the art appears (as an overlay) while pressed;
+      // without art: a small labelled placeholder that lights up when pressed
+      press: normalizePress(a ? { mode: "overlay", keepImage: false, assetId: a, transitionMs: 40 } : { keepImage: true, scale: 0.9, transitionMs: 40 }),
+      label: a ? null : normalizeLabel({ text: glyph, style: "keycap", width: 22, height: 22, size: 12 }),
+    });
+  }
+  return group.id;
+}

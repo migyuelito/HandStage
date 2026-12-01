@@ -65,6 +65,8 @@ Hotkey, tray and panel actions. `toggleElement`, `toggleLayer` and `resetLayout`
 
 ## 2. Proposed architecture
 
+> **Status (Phase 5):** device components (§2.5) are implemented: `Component.bind` (key / mouse button or any / wheel), `press` state (keep+move / swap / overlay, release frame, priority) turned into generated mappings (D-017); `label` (text or drawn keycap); keyboard and mouse generators in `src/shared/devices.ts`.
+>
 > **Status (Phase 4):** routing (§2.4) is implemented: zones = key groups with `zone: true`; per-view `hands` (anchors, rules, return timer, tie-break) in `VIEW_KEYS`; `HandController` state machines inside the engine; renderer applies routed poses to the hand's root part; Rust filter identifies keys used by routing rules; `handGoTo`/`handAuto` overrides.
 >
 > **Status (Phase 3):** poses (§2.3) are implemented: per-view `poses`, mapping `poseId` targets, additive blending, capture-from-canvas editing and a hand template. Bound key/mouse components, routing and clips are still proposals.

@@ -16,6 +16,7 @@ import { Card, ConfirmButton, Empty, Field, NumberInput, Toggle } from "../compo
 import { Preview } from "../components/Preview";
 import { ViewManager } from "../components/ViewManager";
 import { PoseEditor } from "../components/PoseEditor";
+import { BindingSection, KeyboardModal, LabelSection, MouseModal } from "../components/DeviceTools";
 import { useStore } from "../store";
 
 const CANVAS_PRESETS = [[1920, 1080], [1280, 720], [1000, 560], [800, 450], [1080, 1080], [1080, 1920]];
@@ -33,6 +34,7 @@ export function LayoutEditor() {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [editingPose, setEditingPose] = useState<string | null>(null);
+  const [gen, setGen] = useState<"keyboard" | "mouse" | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const past = useRef<Preset[]>([]);
   const future = useRef<Preset[]>([]);
@@ -162,7 +164,7 @@ export function LayoutEditor() {
   };
 
   // boxes: every component with art, plus the selected component (groups too)
-  const boxes = idx.order.filter((c) => worlds.get(c.id)?.visible && (c.assetId || c.id === selId));
+  const boxes = idx.order.filter((c) => worlds.get(c.id)?.visible && (c.assetId || c.label || c.id === selId));
   const selWorld = sel ? worlds.get(sel.id) : undefined;
 
   return (
@@ -186,6 +188,8 @@ export function LayoutEditor() {
       <div className="rig-layout">
         <div className="col rig-left">
         <Card title="Components" className="rig-tree-card" actions={<>
+          <button className="btn small ghost" title="Build a keyboard from individual bound keys" onClick={() => setGen("keyboard")}>Keyboard…</button>
+          <button className="btn small ghost" title="Build a mouse from bound parts" onClick={() => setGen("mouse")}>Mouse…</button>
           <button className="btn small" title="Add a top-level component" onClick={() => addNew(null)}><Plus size={14} /> Add</button>
         </>}>
           {preset.components.length === 0 && <Empty title="No components yet">A component is any part of your rig: a hand, a finger, a sleeve, the mouse, one key… Parts can contain parts.</Empty>}
@@ -234,6 +238,8 @@ export function LayoutEditor() {
           )}
         </Card>
         <PoseEditor commit={commit} editing={editingPose} setEditing={setEditingPose} />
+        {gen === "keyboard" && <KeyboardModal onClose={() => setGen(null)} commit={commit} />}
+        {gen === "mouse" && <MouseModal onClose={() => setGen(null)} commit={commit} />}
         </div>
 
         <div className="col">
@@ -378,6 +384,8 @@ function Properties({ c, preset, commitC, upd, center }: {
           <button className="icon-btn small" title="Remove point" onClick={() => set((x) => { x.attachPoints.splice(i, 1); })}><Trash2 size={13} /></button>
         </div>
       ))}
+      <BindingSection c={c} set={set} />
+      <LabelSection c={c} set={set} />
       <p className="hint">{usedBy ? `${usedBy} mapping(s) animate this part.` : "No mappings target this part yet (Input Mapping / Art States)."}</p>
     </Card>
   );

@@ -893,4 +893,20 @@ mod integration {
             assert!(!f.relevant.contains(k), "{k} must stay anonymous");
         }
     }
+    #[test]
+    fn bound_key_parts_are_identified_others_stay_anonymous() {
+        let st = AppState::load(tmp("bound"));
+        *st.preset.write() = json!({
+            "groups": [], "mappings": [],
+            "components": [
+                { "id": "k-w", "bind": { "kind": "key", "code": "KeyW" } },
+                { "id": "lmb", "bind": { "kind": "mouse", "button": "left" } },
+                { "id": "body" }
+            ],
+        });
+        st.rebuild_filter();
+        let f = st.filter.read();
+        assert!(f.relevant.contains("KeyW"));
+        assert_eq!(f.relevant.len(), 1, "only bound keys are added");
+    }
 }

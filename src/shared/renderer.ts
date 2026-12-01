@@ -170,6 +170,9 @@ interface Tween { from: Delta; to: Delta; t0: number; dur: number; ease: string 
 
 interface ComponentView {
   base: Sprite;
+  label: HTMLDivElement | null;
+  labelKey: string;
+  labelTf: string;
   overlays: Map<string, Sprite>;
   cur: Delta;       // current (tweened) mapping motion
   tween: Tween | null;
@@ -260,9 +263,10 @@ export class Renderer {
       const old = this.views.get(c.id);
       if (old) { old.base.destroy(); old.overlays.forEach((s) => s.destroy()); }
       // keep motion state so an asset edit doesn't make a moving part jump
-      keep.set(c.id, { base: new Sprite(this.stage, this, false), overlays: new Map(), cur: old?.cur ?? { ...NO_DELTA }, tween: null, fx: old?.fx ?? 0, fy: old?.fy ?? 0 });
+      old?.label?.remove();
+      keep.set(c.id, { base: new Sprite(this.stage, this, false), label: null, labelKey: "", labelTf: "", overlays: new Map(), cur: old?.cur ?? { ...NO_DELTA }, tween: null, fx: old?.fx ?? 0, fy: old?.fy ?? 0 });
     }
-    for (const [id, v] of this.views) if (!keep.has(id)) { v.base.destroy(); v.overlays.forEach((s) => s.destroy()); }
+    for (const [id, v] of this.views) if (!keep.has(id)) { v.base.destroy(); v.overlays.forEach((s) => s.destroy()); v.label?.remove(); }
     this.views = keep;
   }
 
@@ -318,8 +322,9 @@ export class Renderer {
       if (pw && !pw.visible || !c.visible) {
         // hidden subtree: no resolution work, just hide
         worlds.set(c.id, { ...(pw ?? worldOf(c, undefined, undefined)), visible: false });
-        v.base.place("", false, 0, i * 2);
-        v.overlays.forEach((s) => s.place("", false, 0, i * 2 + 1));
+        v.base.place("", false, 0, i * 3);
+        v.overlays.forEach((s) => s.place("", false, 0, i * 3 + 1));
+        if (v.label) v.label.style.visibility = "hidden";
         return;
       }
       const res = this.engine.resolve(c.id, c.assetId, now);
@@ -355,7 +360,8 @@ export class Renderer {
       worlds.set(c.id, w);
 
       v.base.setAsset(res.base.assetId, res.base.start, res.base.loop, now);
-      v.base.place(cssTransform(w, c.pivotX, c.pivotY), res.base.visible, w.opacity, i * 2);
+      v.base.place(cssTransform(w, c.pivotX, c.pivotY), res.base.visible, w.opacity, i * 3);
+      this.placeLabel(c, v, w, i * 3 + 2, now);
       if (v.base.tick(now)) more = true;
 
       const seen = new Set<string>();
@@ -368,13 +374,50 @@ export class Renderer {
           v.overlays.set(o.key, s);
         }
         s.setAsset(o.assetId, o.start, o.loop, now);
-        s.place(cssTransform(w, c.pivotX, c.pivotY, { dx: o.offsetX, dy: o.offsetY, rotation: o.rotate, scale: o.scale }), o.visible, w.opacity, i * 2 + 1, o.transitionMs, o.easing);
+        s.place(cssTransform(w, c.pivotX, c.pivotY, { dx: o.offsetX, dy: o.offsetY, rotation: o.rotate, scale: o.scale }), o.visible, w.opacity, i * 3 + 1, o.transitionMs, o.easing);
         if (o.visible && s.tick(now)) more = true;
       }
       for (const [k, s] of v.overlays) if (!seen.has(k)) { s.destroy(); v.overlays.delete(k); }
     });
     this.onFrame?.();
     if (more) this.request();
+  }
+
+  /**
+   * Key legends / drawn keycaps. Labels follow the part's position, rotation
+   * and press motion, use its smallest scale (so stretched keycap art doesn't
+   * distort text), and light up while the part's bound input is pressed.
+   */
+  private placeLabel(c: Component, v: ComponentView, w: World, z: number, now: number) {
+    const lb = c.label;
+    if (!lb || (!lb.text && lb.style !== "keycap")) {
+      if (v.label) { v.label.remove(); v.label = null; v.labelKey = ""; v.labelTf = ""; }
+      return;
+    }
+    if (!v.label) {
+      v.label = document.createElement("div");
+      this.stage.appendChild(v.label);
+      v.labelKey = v.labelTf = "";
+    }
+    const pressed = this.engine.bindActive(c.id, now);
+    const key = [lb.text, lb.color, lb.size, lb.style, lb.width, lb.height, pressed, z].join("|");
+    if (key !== v.labelKey) {
+      v.labelKey = key;
+      const el = v.label;
+      el.className = `hs-label ${lb.style}${pressed ? " pressed" : ""}`;
+      el.textContent = lb.text;
+      el.style.color = lb.color;
+      el.style.fontSize = `${lb.size}px`;
+      el.style.zIndex = String(z);
+      if (lb.style === "keycap") { el.style.width = `${lb.width}px`; el.style.height = `${lb.height}px`; }
+      else { el.style.width = el.style.height = ""; }
+    }
+    const ctr = localToCanvas(w, -c.pivotX, -c.pivotY);
+    const u = Math.min(Math.abs(w.scaleX), Math.abs(w.scaleY));
+    const tf = `translate(${ctr.x}px,${ctr.y}px) rotate(${w.rotation}deg) scale(${u}) translate(-50%,-50%)`;
+    if (tf !== v.labelTf) { v.labelTf = tf; v.label.style.transform = tf; }
+    v.label.style.visibility = w.visible ? "visible" : "hidden";
+    v.label.style.opacity = String(w.opacity);
   }
 
   preload(a: Asset) {
@@ -406,6 +449,11 @@ export class Renderer {
     const w = worlds.get(id);
     if (!c || !w) return null;
     const { w: aw, h: ah } = assetSize(c.assetId ? this.assets.get(c.assetId) : undefined);
+    if (!c.assetId && c.label?.style === "keycap") {
+      const ctr = localToCanvas(w, -c.pivotX, -c.pivotY);
+      const u = Math.min(Math.abs(w.scaleX), Math.abs(w.scaleY));
+      return { cx: ctr.x, cy: ctr.y, w: c.label.width * u, h: c.label.height * u, rotation: w.rotation };
+    }
     if (c.assetId) {
       const ctr = localToCanvas(w, -c.pivotX, -c.pivotY);
       return { cx: ctr.x, cy: ctr.y, w: (aw || 100) * Math.abs(w.scaleX), h: (ah || 100) * Math.abs(w.scaleY), rotation: w.rotation };
@@ -434,6 +482,10 @@ export const RENDERER_CSS = `
 .hs-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; pointer-events: none; }
 .hs-ghost { z-index: 1; }
 .hs-sprite { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; user-select: none; image-rendering: auto; will-change: transform; }
+.hs-label { position: absolute; left: 0; top: 0; transform-origin: 0 0; white-space: nowrap; font-family: system-ui, "Segoe UI", sans-serif; font-weight: 700; pointer-events: none; display: flex; align-items: center; justify-content: center; line-height: 1; }
+.hs-label.keycap { box-sizing: border-box; background: #eef0f6; border: 2px solid #8d99ae; border-bottom-width: 4px; border-radius: 7px; transition: background 60ms, border-color 60ms; }
+.hs-label.keycap.pressed { background: #b3a8ff; border-color: #6a5ae0; }
+.hs-label.text.pressed { filter: brightness(1.4); }
 .hs-missing { width: 120px; height: 120px; border: 3px dashed #ff5c7a; color: #ff5c7a; background: rgba(255,92,122,.08);
   display: flex; align-items: center; justify-content: center; text-align: center; font: 600 13px system-ui; border-radius: 10px; }
 `;

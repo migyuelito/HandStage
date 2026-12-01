@@ -2,7 +2,7 @@
 // through these so missing or wrong-typed fields never crash the renderer.
 
 import type {
-  Anchor, ArtSet, Asset, Component, HandDef, KeyGroup, Library, Mapping, MouseConfig, Pose, Preset, RouteRule, RouteWhen, Trigger, View,
+  Anchor, ArtSet, Asset, Component, DeviceBind, HandDef, KeyGroup, Library, Mapping, MouseConfig, PartLabel, Pose, Preset, PressState, RouteRule, RouteWhen, Trigger, View,
 } from "./types";
 import { repairParents } from "./rig";
 
@@ -24,7 +24,8 @@ export function normalizeTrigger(t: any): Trigger {
     case "group": return { type: "group", groupId: str(o.groupId) };
     case "anyKey": return { type: "anyKey" };
     case "mouse": return { type: "mouse", button: ["left", "right", "middle", "x1", "x2"].includes(o.button) ? o.button : "left" };
-    case "wheel": return { type: "wheel", dir: ["up", "down", "left", "right"].includes(o.dir) ? o.dir : "up" };
+    case "wheel": return { type: "wheel", dir: ["up", "down", "left", "right", "any"].includes(o.dir) ? o.dir : "up" };
+    case "mouseAny": return { type: "mouseAny" };
     case "mouseMove": return { type: "mouseMove" };
     case "manual": return { type: "manual" };
     default: return { type: "manual" };
@@ -103,6 +104,46 @@ export function normalizeComponent(c: any): Component {
       invertX: bool(f.invertX, false),
       invertY: bool(f.invertY, false),
     },
+    bind: normalizeBind(o.bind),
+    press: normalizePress(o.press),
+    label: o.label ? normalizeLabel(o.label) : null,
+  };
+}
+
+export function normalizeBind(b: unknown): DeviceBind | null {
+  const o = obj(b);
+  if (o.kind === "key" && str(o.code)) return { kind: "key", code: str(o.code) };
+  if (o.kind === "mouse") return { kind: "mouse", button: ["left", "right", "middle", "x1", "x2", "any"].includes(o.button) ? o.button : "left" };
+  if (o.kind === "wheel") return { kind: "wheel", dir: ["up", "down", "left", "right", "any"].includes(o.dir) ? o.dir : "any" };
+  return null;
+}
+
+export function normalizePress(p: unknown): PressState {
+  const o = obj(p);
+  return {
+    assetId: strOrNull(o.assetId),
+    keepImage: bool(o.keepImage, true),
+    mode: o.mode === "overlay" ? "overlay" : "replace",
+    dx: num(o.dx, 0), dy: num(o.dy, 0),
+    rotation: num(o.rotation, 0, -3600, 3600),
+    scale: num(o.scale, 1, 0.01, 20),
+    transitionMs: num(o.transitionMs, 40, 0, 5000),
+    easing: ["linear", "ease-in-out", "overshoot"].includes(o.easing) ? o.easing : "ease-out",
+    releaseAssetId: strOrNull(o.releaseAssetId),
+    releaseMs: num(o.releaseMs, 100, 0, 10000),
+    priority: num(o.priority, 0, -1000, 1000),
+  };
+}
+
+export function normalizeLabel(l: unknown): PartLabel {
+  const o = obj(l);
+  return {
+    text: str(o.text),
+    color: str(o.color, "#2b2d42"),
+    size: num(o.size, 13, 4, 200),
+    style: o.style === "keycap" ? "keycap" : "text",
+    width: num(o.width, 34, 4, 2000),
+    height: num(o.height, 34, 4, 2000),
   };
 }
 

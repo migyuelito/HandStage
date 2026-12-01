@@ -73,7 +73,17 @@ You can animate a whole-hand image, or build a hand from separate parts (palm, f
 - **Use a pose:** in Input Mapping set **Target → A pose**. Map W to "Index pressing", E to "Middle pressing"… Holding several keys poses several fingers at once; releasing one only relaxes that finger. Priority still decides per part when two poses move the same finger.
 - **Add motion on top** (mapping mode) adds an offset/rotation/scale over whatever the part shows, e.g. a small tap on a finger that is already posed.
 
-## 8. Hands that move between devices (Hands & Zones)
+## 8. Keyboard and mouse made of parts
+
+A single keyboard or mouse image keeps working. For a livelier rig:
+
+- **Rig Editor → Keyboard…** builds one part per physical key: the main block, plus optional navigation and numpad, or **only a zone/group** (e.g. a WASD pad, keeping its layout). Choose keycap art (stretched to each key), optional pressed keycap art and body art. Without keycap art, keys are drawn as simple keycaps with labels, so it works with no art at all.
+- **Rig Editor → Mouse…** builds a body plus parts for the left, right and middle buttons, the wheel, both side buttons and lighting. Give each button a glow image: it appears over the body while that button is pressed. Lighting shows while any button is held.
+- **Any part can be bound** (property panel → **Device binding**): a key, a mouse button (or "any button") or the wheel. While pressed it can keep its art and just move (sink, tilt, shrink), swap to pressed art, or show a glow overlay, with transition and easing, plus an optional release frame. No mappings needed; your own mappings with a higher priority still win.
+- **Labels** (property panel → **Label**) put text on a part (key legends), either as text over your art or as a drawn keycap.
+- Generated parts are ordinary parts: move, restyle, re-bind or delete any of them.
+
+## 9. Hands that move between devices (Hands & Zones)
 
 The mouse and the hand should be **separate parts** (the sample preset already does this). Then:
 
@@ -86,7 +96,7 @@ The mouse and the hand should be **separate parts** (the sample preset already d
 
 Equal-priority rules follow whichever device you used most recently. **Go** buttons and the hotkeys "Send a hand to an anchor…" / "Hand back to automatic…" override the rules live (in OBS too). Emergency stop, reset, and preset or view changes send hands home.
 
-## 9. Views (top-down, front-facing, custom)
+## 10. Views (top-down, front-facing, custom)
 
 A preset can hold several **views**. Each one is a separate rig: its own parts, artwork, positions, mappings and canvas size. HandStage never flips or re-uses one view's art to make another.
 
@@ -96,7 +106,7 @@ A preset can hold several **views**. Each one is a separate rig: its own parts, 
 - Themes, key groups, mouse calibration and hotkeys are shared by all views of a preset.
 - Each view can have its own canvas size; set your OBS source to the largest one, or keep the views the same size.
 
-## 10. Sharing
+## 11. Sharing
 
 **Presets → Export** creates a `.hspreset` file. With **Include artwork** on, every image the preset uses is packed inside. Anyone can import it via **Presets → Import**, or by dragging the file onto the window.
 

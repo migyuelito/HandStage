@@ -11,7 +11,8 @@ export type Trigger =
   | { type: "group"; groupId: string }
   | { type: "anyKey" }
   | { type: "mouse"; button: MouseButton }
-  | { type: "wheel"; dir: WheelDir }
+  | { type: "wheel"; dir: WheelDir | "any" }
+  | { type: "mouseAny" }
   | { type: "mouseMove" }
   | { type: "manual" };
 
@@ -84,6 +85,42 @@ export interface Inherit {
   opacity: boolean;
 }
 
+/** Ties a part to a device input so it reacts by itself (a key, a mouse button, the wheel). */
+export type DeviceBind =
+  | { kind: "key"; code: string }
+  | { kind: "mouse"; button: MouseButton | "any" }
+  | { kind: "wheel"; dir: WheelDir | "any" };
+
+/** How a bound part looks while its input is pressed (and briefly after release). */
+export interface PressState {
+  /** Image while pressed (ignored when keepImage). */
+  assetId: string | null;
+  keepImage: boolean;
+  /** "replace" swaps the part's image; "overlay" draws on top (glows, lighting). */
+  mode: "replace" | "overlay";
+  dx: number;
+  dy: number;
+  rotation: number;
+  scale: number;
+  transitionMs: number;
+  easing: Easing;
+  /** Optional frame shown after release. */
+  releaseAssetId: string | null;
+  releaseMs: number;
+  /** Your own mappings with higher priority win over the built-in press state. */
+  priority: number;
+}
+
+/** Text drawn on a part (key legends). "keycap" also draws a simple key shape when the part has no art. */
+export interface PartLabel {
+  text: string;
+  color: string;
+  size: number;
+  style: "text" | "keycap";
+  width: number;
+  height: number;
+}
+
 /**
  * One node of a rig. Components form a tree through `parentId`, of any depth
  * (hand → finger → joint). Siblings are ordered by their position in
@@ -114,6 +151,10 @@ export interface Component {
   attachPoints: AttachPoint[];
   home: { x: number; y: number; rotation: number; scaleX: number; scaleY: number };
   follow: FollowSettings;
+  /** Device input this part reacts to by itself (null = none). */
+  bind: DeviceBind | null;
+  press: PressState;
+  label: PartLabel | null;
 }
 
 export interface KeyGroup {

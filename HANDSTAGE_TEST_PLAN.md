@@ -121,6 +121,17 @@ Full run of all suites; e2e smoke; OBS check (real OBS if installed, otherwise C
 | Totals | | **76/76 TS, 18/18 Rust**, tsc clean, app + frontend build |
 | Not verified | desktop run with real hooks (your release build was running for your own testing, so it wasn't replaced); release installer not rebuilt for the same reason | — |
 
+## Phase 5 results (2026-11-30)
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | **88/88 pass** (+12 devices: bound key press state with no mappings; pressed art + release frame; simultaneous keys + mouse button + wheel + any-button lighting; own mapping overrides the built-in press; one generated mapping per bound part; keyboard generator counts/bindings/drawn keycaps; layout kept and centred; zone/group subset (WASD pad); keycap stretching + readable labels + body; mouse generator parts/bindings/placeholders; mouse independent of a routed hand; responsiveness with a 104-key + mouse rig) |
+| `cargo test --lib` | **19/19 pass** (+1: keys bound to parts are identified, nothing else added) |
+| `tsc`, app + frontend build | pass |
+| UI (browser, dev shim) | "Keyboard…" with navigation + numpad built 104 bound keys; "Mouse…" built 8 parts; 112 labels rendered; holding W + A + Left Shift + left click + a scroll tick lit exactly W, A, L Shift, the left button, the wheel and lighting; all cleared on release; the property panel shows binding (A key / W / keep art, move Y 3) and label; no JS errors |
+| Responsiveness (real DOM, 124 parts) | input → rendered: median 0.2 ms, p95 0.3 ms, max 1.3 ms over 150 events |
+| Not verified | desktop run with real hooks (your release build was running for your testing); release exe/installer not rebuilt for the same reason |
+
 ## Acceptance criteria per phase
 
 Defined in `HANDSTAGE_ROADMAP.md`; a phase is done only when its listed tests exist and pass, and the previous suites stay green.

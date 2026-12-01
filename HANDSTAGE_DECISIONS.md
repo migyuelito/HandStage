@@ -62,6 +62,11 @@ Format: **Decision** · Reasoning · Alternatives · Consequences. Status: *Prop
 - **Alternatives:** views as separate presets (switching would reset themes/held state and duplicate groups/themes; rejected).
 - **Consequences:** `views[]` holds components, mappings, poses, hands and anchors. Groups/zones, themes, mouse calibration and hotkeys stay preset-wide. Per-view canvas size, so the OBS source size can differ per view (documented).
 
+### D-017 · Device bindings are generated mappings · *Accepted (Phase 5)*
+- **Decision:** a part's `bind` + `press` state is turned into an ordinary mapping (`bind:<partId>`) when the preset loads.
+- **Why:** bound parts then get everything mappings already have (hold/one-shot, release frames, transitions, overlays, themes, pins, priorities against your own mappings) with no second code path. A 104-key keyboard needs no stored mappings.
+- **Consequences:** `Engine.mappings` = stored + generated. Rust identifies keys bound to parts (D-007). Labels render as separate DOM nodes above each part.
+
 ### D-010 · Future tablet input: Raw Input HID digitizer first, Wintab second · *Proposed (investigation only)*
 - **Findings:**
   - `WM_POINTER` / Windows Ink / RealTimeStylus give rich pen data **only for our own windows**, so they're unusable for tracking a pen used in Krita/Photoshop.

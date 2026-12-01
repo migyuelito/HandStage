@@ -416,6 +416,14 @@ impl AppState {
                 }
             }
         }
+        // Parts bound to a key (individual key components) need that key's identity.
+        for c in preset["components"].as_array().into_iter().flatten() {
+            if c["bind"]["kind"] == "key" {
+                if let Some(k) = c["bind"]["code"].as_str() {
+                    relevant.insert(k.to_string());
+                }
+            }
+        }
         let mut f = self.filter.write();
         f.relevant = relevant;
         f.excluded = settings.excluded_keys.iter().cloned().collect();

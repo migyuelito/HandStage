@@ -58,7 +58,7 @@ Pose editor (capture the current component transforms into a named pose, duplica
 Visual zone editor on the keyboard canvas (multi-select, colour, hand), import/export zones, anchors per view, routing rules (trigger zone/mouse/custom, delay, duration, easing, return delay/condition, priorities, simultaneous policy, auto/manual), hand state machine with interruption retargeting and recovery, manual override actions/hotkeys, default "right hand mouse ↔ right keyboard zone" template.
 *Acceptance (from spec §8–10, all as automated tests):* the mouse stays visible and stationary when the hand leaves; mouse clicks during a transition still animate the mouse; right-zone keys move the hand; idle/mouse activity returns it; interruption mid-tween never snaps; reset/emergency stop/pause/preset change/view change/reconnect leave every hand at a valid anchor.
 
-### P5 · Device components ⬜
+### P5 · Device components ✅ (Phase 5, 2026-11-30)
 "Generate keyboard" (key components bound to physical codes, layout-independent), per-key art/label/colour/pressed state; mouse rig template (body, buttons, wheel, side buttons, lighting); double-click trigger; mouse idle animation; mouse reacts with no hand present.
 *Acceptance:* 104-key rig with no mappings shows per-key presses; frame time under 2 ms with 10 keys held.
 

@@ -1,6 +1,24 @@
 # HandStage — Progress
 
-Last updated: 2026-11-30 · **Phase 4 (Input engine and device routing): complete, awaiting review.** Phase 3 approved and committed (`9276810`).
+Last updated: 2026-11-30 · **Phase 5 (Keyboard and mouse component rigging): complete, awaiting review.** Phase 4 approved and committed (`e64a3ec`).
+
+## Phase 5 — completed ✅
+| Item | Where | Verified by |
+|---|---|---|
+| Device bindings on any part: key, mouse button (incl. "any" for lighting), wheel (any or one direction) | `types.ts` (`DeviceBind`), `schema.ts` | unit tests |
+| Press states: keep art + move / swap to pressed art / glow overlay, transition, easing, release frame, priority; generated as mappings (D-017) | `engine.ts` (`bindMappings`, `bindActive`) | unit tests |
+| Labels: text or drawn keycap, follow press motion, light up while pressed, never distorted by stretched art | `renderer.ts` (`placeLabel`) | UI + timing tests |
+| Keyboard generator: main / navigation / numpad blocks or only a zone/group, key size + gap, keycap / pressed / body art, labels | `devices.ts` (`generateKeyboard`) | unit tests + UI |
+| Mouse generator: body, left/right/middle, wheel, side buttons, lighting; art as press glows; placeholders without art | `devices.ts` (`generateMouse`) | unit tests + UI |
+| Rig Editor: Keyboard… / Mouse… dialogs; Device binding and Label sections; art-less keycaps selectable on the canvas | `DeviceTools.tsx`, `Layout.tsx` | UI |
+| Mapping triggers: any mouse button, scroll in any direction | `types.ts`, `Mapping.tsx` | — |
+| Rust: keys bound to parts are identified (privacy filter) | `state.rs` | Rust test |
+
+**Phase 5 known issues:** keycap art stretches to key size; the generator uses one standard layout for positions; a full generated keyboard means every key is identified. Release exe/installer not rebuilt (your build was running). No regressions: all earlier tests pass.
+
+---
+
+## Phase 4 (approved)
 
 ## Phase 4 — completed ✅
 | Item | Where | Verified by |
@@ -80,7 +98,7 @@ Phase 1 covered roadmap P0 (rig foundation) plus the core of P1 (component edito
 Stream-safe mode · context menus · simple/advanced toggle · pivot drag handle on canvas · multi-select · copy/paste between presets.
 
 ## Not started (later phases, unchanged)
-Key/mouse-button components (P5) · keyframe animation editor (P6) · rig export extras (P7) · device abstraction (P8).
+Keyframe animation editor (P6) · rig export extras (P7) · device abstraction (P8).
 
 ## Bugs / issues
 | # | Severity | Status | Issue |
@@ -95,7 +113,7 @@ Key/mouse-button components (P5) · keyframe animation editor (P6) · rig export
 None found. All 30 pre-existing tests pass unchanged in meaning (engine tests were ported to component ids). The renderer comparison against the previous commit matched to the pixel, and hotkeys, overlay connection and live config work end to end.
 
 ## Testing status
-76 TypeScript tests (engine 19, rig 15, rig operations 7, views 7, poses 9, hands 19) · 18 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
+88 TypeScript tests (engine 19, rig 15, rig operations 7, views 7, poses 9, hands 19, devices 12) · 19 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
 
 ## Known limitations (new this phase)
 Transforms compose without shear; attachment points carry position only (no rotation); art-less groups show their canvas box only when selected. Full list in docs/LIMITATIONS.md.
