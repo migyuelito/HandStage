@@ -100,6 +100,19 @@ pub fn perform(state: &Shared, action: &str, arg: Option<&str>) -> anyhow::Resul
             // No reset: held keys carry over so the new view shows them at once.
             edit_preset(state, |p| { switch_view(p, &target); })?;
         }
+        // Manual hand override: arg "handId/anchorId". The state machines live in
+        // every overlay/preview, so the override is broadcast, not stored.
+        "handGoTo" => {
+            let a = arg.ok_or_else(|| anyhow::anyhow!("No hand position chosen"))?;
+            let (hand, anchor) = a.split_once('/').ok_or_else(|| anyhow::anyhow!("Bad hand position"))?;
+            state.broadcast_raw(&serde_json::json!({ "t": "hand", "hand": hand, "anchor": anchor }).to_string());
+            return Ok(());
+        }
+        "handAuto" => {
+            let hand = arg.ok_or_else(|| anyhow::anyhow!("No hand chosen"))?;
+            state.broadcast_raw(&serde_json::json!({ "t": "hand", "hand": hand, "anchor": null }).to_string());
+            return Ok(());
+        }
         "trigger" => {
             let id = arg.ok_or_else(|| anyhow::anyhow!("No animation chosen"))?;
             state.broadcast_raw(&serde_json::json!({ "t": "trigger", "id": id }).to_string());
@@ -130,7 +143,7 @@ fn flip(state: &Shared, f: impl FnOnce(&mut crate::state::Settings) -> &mut bool
 }
 
 /// Keys of a preset that belong to a view's rig. Must match `VIEW_KEYS` in src/shared/types.ts.
-const VIEW_KEYS: [&str; 4] = ["components", "mappings", "canvas", "poses"];
+const VIEW_KEYS: [&str; 5] = ["components", "mappings", "canvas", "poses", "hands"];
 
 /// Makes `target` the active view: the current top-level rig is stored in the
 /// current view's entry and the target's stored rig moves to the top level.
@@ -222,11 +235,12 @@ mod tests {
             "views": [{ "id": "top", "name": "Top", "kind": "top" },
                       { "id": "front", "name": "Front", "kind": "front", "canvas": { "width": 1920, "height": 1080 },
                         "components": [{ "id": "f-hand" }], "mappings": [{ "id": "fm", "trigger": { "type": "key", "key": "KeyF" } }],
-                        "poses": [{ "id": "front-pose" }] }],
+                        "poses": [{ "id": "front-pose" }], "hands": [{ "id": "front-hand" }] }],
             "canvas": { "width": 1000, "height": 560 },
             "components": [{ "id": "t-hand" }],
             "mappings": [{ "id": "tm", "trigger": { "type": "key", "key": "KeyT" } }],
             "poses": [{ "id": "top-pose" }],
+            "hands": [{ "id": "top-hand" }],
         })
     }
 
@@ -247,6 +261,7 @@ mod tests {
         assert_eq!(p["mappings"], original["mappings"]);
         assert_eq!(p["canvas"], original["canvas"]);
         assert_eq!(p["poses"], original["poses"]);
+        assert_eq!(p["hands"], original["hands"], "hands travel with their view");
         assert_eq!(p["views"][1]["components"][0]["id"], "f-hand");
     }
 

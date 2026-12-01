@@ -65,6 +65,8 @@ Hotkey, tray and panel actions. `toggleElement`, `toggleLayer` and `resetLayout`
 
 ## 2. Proposed architecture
 
+> **Status (Phase 4):** routing (§2.4) is implemented: zones = key groups with `zone: true`; per-view `hands` (anchors, rules, return timer, tie-break) in `VIEW_KEYS`; `HandController` state machines inside the engine; renderer applies routed poses to the hand's root part; Rust filter identifies keys used by routing rules; `handGoTo`/`handAuto` overrides.
+>
 > **Status (Phase 3):** poses (§2.3) are implemented: per-view `poses`, mapping `poseId` targets, additive blending, capture-from-canvas editing and a hand template. Bound key/mouse components, routing and clips are still proposals.
 >
 > **Status (Phase 2):** views are implemented with the storage rule of D-015 (live rig at the top level, others in `views[]`), plus cut/cross-fade transitions and held input carried across switches.

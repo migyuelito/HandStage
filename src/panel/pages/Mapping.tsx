@@ -288,7 +288,7 @@ function GroupsModal({ onClose }: { onClose: () => void }) {
               <span className="swatch" style={{ background: x.color }} />{x.name}<span className="hint">{x.keys.length}</span>
             </button>
           ))}
-          <button className="btn small" onClick={() => { const id = uid(); editPreset((p) => { p.groups.push({ id, name: "New group", color: "#7C6CF2", keys: [] }); }); setSelId(id); }}><Plus size={14} /> New group</button>
+          <button className="btn small" onClick={() => { const id = uid(); editPreset((p) => { p.groups.push({ id, name: "New group", color: "#7C6CF2", keys: [], zone: false }); }); setSelId(id); }}><Plus size={14} /> New group</button>
         </div>
         {g ? (
           <div className="col">

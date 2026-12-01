@@ -22,6 +22,8 @@
 | View canvas sizes | Views can have different canvas sizes, but an OBS Browser Source has one size; the overlay scales each view to fit. | Keep views the same size, or size the source for the largest. |
 | Poses | Pose values are relative to each part's home pose, so changing the home pose later shifts every pose with it. A pose part scales uniformly (one scale value). | Save the home pose before building poses. |
 | Pose blending | Two replace-mode poses on the same part don't mix: the higher priority wins for that part. | Use "Add motion on top" for motions that should stack. |
+| Hand routing | Overrides are live-only (not saved); after an app restart hands start at home on automatic. A routed hand's cursor-follow pauses while it is away from home; if the hand part's PARENT follows the cursor, the hand still drifts with it. | Route a part whose parents don't follow the cursor (the sample does this). |
+| Routing privacy | Keys in zones used by routing rules are identified by the input engine (like mapped keys); with "Right half" that is half the keyboard. | Use smaller zones, or Privacy mode while typing private text. |
 | Simulator | The Live Preview simulator affects only the preview, never OBS. | By design, so tests never appear on stream. |
 | Tracking area | One calibration rectangle per preset. | Choose your main monitor or tablet area. |
 | Native-window UI testing | The control panel was visually tested in a browser against the live app (dev shim); native file dialogs and drag-and-drop were not driven automatically. | See TEST_REPORT.md. |

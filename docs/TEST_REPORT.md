@@ -55,6 +55,9 @@ See HANDSTAGE_TEST_PLAN.md › Phase 2 results: 48 TS + 17 Rust tests, plus desk
 ## Phase 3 — poses and individual fingers
 See HANDSTAGE_TEST_PLAN.md › Phase 3 results: 57 TS + 17 Rust tests, the pose workflow driven through the UI, and a renderer check of three fingers posed at once.
 
+## Phase 4 — input engine and device routing
+See HANDSTAGE_TEST_PLAN.md › Phase 4 results: 76 TS + 18 Rust tests (hand state machine with fake time, engine integration, editing helpers, privacy filter for routing keys) and a live preview run of the full routing flow.
+
 ## Not verified automatically
 
 These were implemented and compile and type-check, but were not driven end-to-end in the native window:

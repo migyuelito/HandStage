@@ -121,6 +121,57 @@ export interface KeyGroup {
   name: string;
   color: string;
   keys: string[];
+  /** Shown in the keyboard zone editor and usable by hand routing rules. */
+  zone: boolean;
+}
+
+/** A named place a hand can rest (absolute local pose of the hand part). */
+export interface Anchor {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  rotation: number;
+  scaleX: number;
+  scaleY: number;
+}
+
+export type RouteWhen =
+  | { type: "zone"; groupId: string }
+  | { type: "key"; key: string }
+  | { type: "mouse" };
+
+/** "When this input is active, move the hand to that anchor." */
+export interface RouteRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  when: RouteWhen;
+  anchorId: string;
+  /** Higher wins when several rules want the hand at once. */
+  priority: number;
+  /** The input must stay active this long before the hand starts moving (ignores quick taps). */
+  delayMs: number;
+  /** Rule keeps counting as active this long after the input stops. */
+  holdMs: number;
+  durationMs: number;
+  easing: Easing;
+}
+
+/** A hand that moves between devices / zones. Belongs to a view. */
+export interface HandDef {
+  id: string;
+  name: string;
+  /** The hand's root part; it is moved, everything attached to it follows. */
+  componentId: string;
+  anchors: Anchor[];
+  homeAnchorId: string;
+  rules: RouteRule[];
+  /** Go home after this long with no active rule (0 = stay where it is). */
+  returnAfterMs: number;
+  returnDurationMs: number;
+  /** When rules tie on priority: follow the most recent input, or keep the current target. */
+  tieBreak: "latest" | "stay";
 }
 
 export interface ArtSet {
@@ -177,6 +228,7 @@ export interface View {
   components?: Component[];
   mappings?: Mapping[];
   poses?: Pose[];
+  hands?: HandDef[];
 }
 
 export interface ViewTransition {
@@ -185,7 +237,7 @@ export interface ViewTransition {
 }
 
 /** Preset keys that belong to a view's rig (swapped on view change). */
-export const VIEW_KEYS = ["components", "mappings", "canvas", "poses"] as const;
+export const VIEW_KEYS = ["components", "mappings", "canvas", "poses", "hands"] as const;
 
 export interface Preset {
   id: string;
@@ -204,6 +256,8 @@ export interface Preset {
   mappings: Mapping[];
   /** Poses of the active view. */
   poses: Pose[];
+  /** Hands of the active view (device routing). */
+  hands: HandDef[];
   animation: { speed: number };
   mouse: MouseConfig;
 }
@@ -291,6 +345,7 @@ export type ServerMessage =
   | { t: "w"; dir: WheelDir }
   | { t: "p"; x: number; y: number }
   | { t: "trigger"; id: string }
+  | { t: "hand"; hand: string; anchor: string | null }
   | { t: "reset" }
   | { t: "pong" };
 
@@ -303,4 +358,6 @@ export type InputEvent =
   | { type: "pos"; x: number; y: number }
   | { type: "trigger"; id: string }
   | { type: "held"; keys: string[]; buttons: string[]; any: number }
+  /** Manual hand override (anchor) or back to automatic routing (null). */
+  | { type: "hand"; hand: string; anchor: string | null }
   | { type: "reset" };

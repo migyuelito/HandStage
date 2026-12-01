@@ -9,7 +9,7 @@ import { Connection, toInput, type ConnState } from "../shared/connection";
 import { assetUrl } from "../shared/renderer";
 
 export type Page =
-  | "dashboard" | "preview" | "library" | "states" | "mapping" | "animation" | "layout"
+  | "dashboard" | "preview" | "library" | "states" | "hands" | "mapping" | "animation" | "layout"
   | "presets" | "hotkeys" | "obs" | "settings";
 
 export interface Toast { id: number; kind: "info" | "error" | "success"; text: string }

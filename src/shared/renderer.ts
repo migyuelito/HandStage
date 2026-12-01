@@ -337,7 +337,7 @@ export class Renderer {
 
       // cursor follow (in parent space)
       let fRot = 0;
-      if (c.follow.enabled && this.live.mouseMoveEnabled) {
+      if (c.follow.enabled && this.live.mouseMoveEnabled && !this.engine.handAway(c.id)) {
         const gx = cursor.x * c.follow.rangeX * (c.follow.invertX ? -1 : 1);
         const gy = cursor.y * c.follow.rangeY * (c.follow.invertY ? -1 : 1);
         v.fx += (gx - v.fx) * alpha;
@@ -348,7 +348,10 @@ export class Renderer {
         v.fx = 0; v.fy = 0;
       }
 
-      const w = worldOf(c, parent, pw, { dx: v.cur.dx + v.fx, dy: v.cur.dy + v.fy, rotation: v.cur.rotation + fRot, scale: v.cur.scale });
+      // A routed hand's root takes its position from the hand state machine.
+      const hp = this.engine.handPose(c.id);
+      const cc = hp ? { ...c, x: hp.x, y: hp.y, rotation: hp.rotation, scaleX: hp.scaleX, scaleY: hp.scaleY } : c;
+      const w = worldOf(cc, parent, pw, { dx: v.cur.dx + v.fx, dy: v.cur.dy + v.fy, rotation: v.cur.rotation + fRot, scale: v.cur.scale });
       worlds.set(c.id, w);
 
       v.base.setAsset(res.base.assetId, res.base.start, res.base.loop, now);

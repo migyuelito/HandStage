@@ -31,17 +31,22 @@ Format: **Decision** · Reasoning · Alternatives · Consequences. Status: *Prop
 - **Alternatives:** replace mappings with a node graph/state machine editor (powerful, but heavy to build and to learn).
 - **Consequences:** mapping target = `{componentId}` | `{poseId}`. Blend modes `replace` | `additive` | `overlay`.
 
-### D-006 · Keyboard zones are key groups with extra fields · *Proposed*
+### D-016 · Routing ties follow the newest input event, not the newest activation · *Accepted (Phase 4)*
+- **Why:** found in testing. With "most recent activation", a rule that never went inactive (its linger window still open) lost to a newer click, so typing right after clicking left the hand on the mouse. Users read "follow the newest input" as "the device I touched last".
+- **Consequences:** each rule's recency is the time of its latest input event (key press/release in the zone, or click/scroll/move). A regression test covers the click → type sequence.
+
+### D-006 · Keyboard zones are key groups with extra fields · *Accepted, implemented (Phase 4)*
 - **Why:** a zone *is* a named set of keys. Two concepts with the same data would confuse users and duplicate editors.
 - **How:** group gains optional `color` (exists), `handId`, `isZone`. The Zone editor is the visual (keyboard-canvas) editor for groups.
 - **Consequences:** existing groups keep working; routing rules reference group ids.
 
-### D-007 · Every key-identity consumer registers with the Rust privacy filter · *Accepted, no new consumers yet (due in P4/P5)*
+### D-007 · Every key-identity consumer registers with the Rust privacy filter · *Accepted; routing rules registered (Phase 4)*
 - **Why:** `rebuild_filter` currently only reads `key`/`combo`/`group` mapping triggers. Zones used by routing and key-bound components would otherwise receive no key identities (a silent bug), or we'd have to send all keys (a privacy regression).
 - **How:** Rust collects keys from mapping triggers + groups referenced by hand rules + `bind.kind == "key"` components, across all views of the active preset. One function with one test.
 - **Consequences:** a privacy statement update ("keys used by zones/keys on your keyboard rig are identified"). Generating a full keyboard rig means all its keys are identified, so the UI must say so.
 
-### D-008 · Hand routing is a per-hand state machine in the engine, tweening between anchors · *Proposed*
+### D-008 · Hand routing is a per-hand state machine in the engine, tweening between anchors · *Accepted, implemented (Phase 4)*
+- **Implementation notes:** `src/shared/hands.ts`. Anchors belong to the hand (captured from the layout, like poses). Overrides are broadcast by Rust (`handGoTo` / `handAuto`) to every overlay, because the state machines run in the overlays/previews. Interpolation is clamped so a backwards clock can never extrapolate.
 - **Why:** routing must survive overlapping inputs, interruptions and resets without snapping or getting stuck. A small explicit state machine is testable with fake time.
 - **Alternatives:** implement routing as high-priority mappings with offsets (no memory of where the hand is, no interruption handling).
 - **Consequences:** `Engine` gains a `hands` module and `busy()` accounts for tweens. Every reset path calls `hands.recover()`.

@@ -11,6 +11,7 @@
 //   * Nothing active → the layer's idle image.
 // Art sets swap asset ids at the very end, so one mapping works for every set.
 
+import { HandController, type HandPose } from "./hands";
 import type { Asset, Easing, InputEvent, Library, LiveSettings, Mapping, Preset, Trigger } from "./types";
 
 export interface MappingRuntime {
@@ -67,6 +68,12 @@ export class Engine {
   anyCount = 0;
   lastMove = -Infinity;
   pos: { x: number; y: number } | null = null;
+  /** Last press/release time per key and last mouse activity (used by hand routing). */
+  keyTimes = new Map<string, number>();
+  lastMouseActivity = -Infinity;
+  /** One routing state machine per hand of the live view. */
+  hands = new Map<string, HandController>();
+  private handsKey = "";
   rt = new Map<string, MappingRuntime>();
   /** Preview-only: mappings forced on without any input (never set in the OBS overlay). */
   pinned = new Set<string>();
@@ -78,7 +85,7 @@ export class Engine {
    */
   private byTarget = new Map<string, Contribution[]>();
 
-  setPreset(preset: Preset, library: Library) {
+  setPreset(preset: Preset, library: Library, now = performance.now()) {
     const changedPreset = this.preset?.id !== preset.id;
     this.preset = preset;
     this.assets = new Map(library.assets.map((a) => [a.id, a]));
@@ -96,10 +103,19 @@ export class Engine {
       }
     }
     if (changedPreset) this.rt.clear();
+    // Hands: keep state across edits of the same view; a new view/preset starts at home.
+    const handsKey = `${preset.id}/${preset.activeViewId}`;
+    const old = handsKey === this.handsKey ? this.hands : new Map<string, HandController>();
+    this.handsKey = handsKey;
+    this.hands = new Map((preset.hands ?? []).map((h) => {
+      const c = old.get(h.id);
+      if (c) { c.def = h; return [h.id, c]; }
+      return [h.id, new HandController(h)];
+    }));
     // Drop runtimes for deleted mappings; keep others so edits don't flicker.
     const ids = new Set(preset.mappings.map((m) => m.id));
     for (const id of [...this.rt.keys()]) if (!ids.has(id)) this.rt.delete(id);
-    this.evaluate(performance.now());
+    this.evaluate(now);
   }
 
   private runtime(id: string): MappingRuntime {
@@ -120,18 +136,22 @@ export class Engine {
     switch (ev.type) {
       case "key":
         if (ev.down) this.keys.add(ev.code); else this.keys.delete(ev.code);
+        this.keyTimes.set(ev.code, now);
         break;
       case "any":
         this.anyCount = ev.count;
         break;
       case "mouse":
         if (ev.down) this.buttons.add(ev.button); else this.buttons.delete(ev.button);
+        this.lastMouseActivity = now;
         break;
       case "wheel":
+        this.lastMouseActivity = now;
         this.pulse((t) => t.type === "wheel" && t.dir === ev.dir, now, this.preset?.mouse.scrollMs ?? 250);
         return true;
       case "pos": {
         const moved = !this.pos || this.pos.x !== ev.x || this.pos.y !== ev.y;
+        if (moved && this.pos) this.lastMouseActivity = now; // the first sample isn't movement
         this.pos = { x: ev.x, y: ev.y };
         if (moved) this.lastMove = now;
         break;
@@ -139,6 +159,11 @@ export class Engine {
       case "trigger":
         this.pulse(null, now, 0, ev.id);
         return true;
+      case "hand": {
+        const h = this.hands.get(ev.hand);
+        if (h) h.override = ev.anchor && h.anchor(ev.anchor) ? ev.anchor : null;
+        break;
+      }
       case "held":
         this.keys = new Set(ev.keys);
         this.buttons = new Set(ev.buttons);
@@ -148,9 +173,12 @@ export class Engine {
         this.keys.clear();
         this.buttons.clear();
         this.anyCount = 0;
+        this.keyTimes.clear();
+        this.lastMouseActivity = -Infinity;
         for (const r of this.rt.values()) {
           r.cond = false; r.until = 0; r.toggled = false; r.releaseUntil = 0;
         }
+        for (const h of this.hands.values()) h.reset(now);
         return true;
     }
     this.evaluate(now);
@@ -237,6 +265,23 @@ export class Engine {
       else if (!c && r.cond) this.fall(m, r, now);
       r.cond = c;
     }
+    this.handsBusy = false;
+    const inp = { keys: this.keys, keyTimes: this.keyTimes, groupKeys: this.groupKeys, mouseButtonsDown: this.buttons.size > 0, lastMouse: this.lastMouseActivity };
+    for (const h of this.hands.values()) if (h.update(now, inp)) this.handsBusy = true;
+  }
+
+  private handsBusy = false;
+
+  /** Routed pose for a hand's root part (overrides its x/y/rotation/scale), if any. */
+  handPose(componentId: string): HandPose | undefined {
+    for (const h of this.hands.values()) if (h.active && h.def.componentId === componentId) return h.pose;
+    return undefined;
+  }
+
+  /** Cursor-follow is suppressed for a routed hand that is away from home (e.g. on the keyboard). */
+  handAway(componentId: string): boolean {
+    for (const h of this.hands.values()) if (h.active && h.def.componentId === componentId && !h.atHome) return true;
+    return false;
   }
 
   isActive(m: Mapping, now: number): boolean {
@@ -334,6 +379,7 @@ export class Engine {
     if (!this.preset) return false;
     if (now - this.lastMove < (this.preset.mouse.idleMs ?? 300) + 50) return true;
     for (const r of this.rt.values()) if (r.until > now || r.releaseUntil > now) return true;
+    if (this.handsBusy) return true;
     return false;
   }
 

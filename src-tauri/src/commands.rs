@@ -871,4 +871,26 @@ mod integration {
         assert!(st.filter.read().relevant.contains("KeyF"));
         assert!(!st.filter.read().relevant.contains("KeyT"));
     }
+    #[test]
+    fn routing_rules_add_only_their_zone_keys() {
+        let st = AppState::load(tmp("routing"));
+        *st.preset.write() = json!({
+            "groups": [{ "id": "right", "keys": ["KeyJ", "KeyK"] }, { "id": "unused", "keys": ["KeyQ"] }],
+            "mappings": [],
+            "hands": [{ "id": "rh", "rules": [
+                { "enabled": true, "when": { "type": "zone", "groupId": "right" } },
+                { "enabled": true, "when": { "type": "key", "key": "Enter" } },
+                { "enabled": false, "when": { "type": "key", "key": "Tab" } },
+                { "enabled": true, "when": { "type": "mouse" } }
+            ] }],
+        });
+        st.rebuild_filter();
+        let f = st.filter.read();
+        for k in ["KeyJ", "KeyK", "Enter"] {
+            assert!(f.relevant.contains(k), "{k} should be identified");
+        }
+        for k in ["KeyQ", "Tab"] {
+            assert!(!f.relevant.contains(k), "{k} must stay anonymous");
+        }
+    }
 }

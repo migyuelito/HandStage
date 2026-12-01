@@ -93,6 +93,7 @@ export function toInput(m: ServerMessage): InputEvent | null {
     case "w": return { type: "wheel", dir: m.dir };
     case "p": return { type: "pos", x: m.x, y: m.y };
     case "trigger": return { type: "trigger", id: m.id };
+    case "hand": return { type: "hand", hand: m.hand, anchor: m.anchor };
     case "held": return { type: "held", keys: m.keys, buttons: m.buttons, any: m.any };
     case "reset": return { type: "reset" };
     default: return null;

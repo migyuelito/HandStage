@@ -2,7 +2,7 @@
 // through these so missing or wrong-typed fields never crash the renderer.
 
 import type {
-  ArtSet, Asset, Component, KeyGroup, Library, Mapping, MouseConfig, Pose, Preset, Trigger, View,
+  Anchor, ArtSet, Asset, Component, HandDef, KeyGroup, Library, Mapping, MouseConfig, Pose, Preset, RouteRule, RouteWhen, Trigger, View,
 } from "./types";
 import { repairParents } from "./rig";
 
@@ -172,9 +172,46 @@ export function normalizePose(p: any): Pose {
   };
 }
 
+const EASINGS = ["linear", "ease-out", "ease-in-out", "overshoot"];
+
+export function normalizeAnchor(a: any): Anchor {
+  const o = obj(a);
+  return { id: str(o.id) || uid(), name: str(o.name, "Anchor"), x: num(o.x, 0), y: num(o.y, 0), rotation: num(o.rotation, 0, -3600, 3600), scaleX: scaleNum(o.scaleX, 1), scaleY: scaleNum(o.scaleY, 1) };
+}
+
+export function normalizeRouteWhen(w: any): RouteWhen {
+  const o = obj(w);
+  if (o.type === "zone") return { type: "zone", groupId: str(o.groupId) };
+  if (o.type === "key") return { type: "key", key: str(o.key, "Space") };
+  return { type: "mouse" };
+}
+
+export function normalizeRule(r: any): RouteRule {
+  const o = obj(r);
+  return {
+    id: str(o.id) || uid(), name: str(o.name, "Rule"), enabled: bool(o.enabled, true),
+    when: normalizeRouteWhen(o.when), anchorId: str(o.anchorId),
+    priority: num(o.priority, 10, -1000, 1000), delayMs: num(o.delayMs, 0, 0, 10000), holdMs: num(o.holdMs, 400, 0, 60000),
+    durationMs: num(o.durationMs, 220, 0, 10000), easing: EASINGS.includes(o.easing) ? o.easing : "ease-in-out",
+  };
+}
+
+export function normalizeHand(h: any): HandDef {
+  const o = obj(h);
+  const anchors = arr(o.anchors).map(normalizeAnchor);
+  const home = str(o.homeAnchorId);
+  return {
+    id: str(o.id) || uid(), name: str(o.name, "Hand"), componentId: str(o.componentId), anchors,
+    homeAnchorId: anchors.some((a) => a.id === home) ? home : anchors[0]?.id ?? "",
+    rules: arr(o.rules).map(normalizeRule),
+    returnAfterMs: num(o.returnAfterMs, 1500, 0, 600000), returnDurationMs: num(o.returnDurationMs, 300, 0, 10000),
+    tieBreak: o.tieBreak === "stay" ? "stay" : "latest",
+  };
+}
+
 export function normalizeGroup(g: any): KeyGroup {
   const o = obj(g);
-  return { id: str(o.id) || uid(), name: str(o.name, "Group"), color: str(o.color, "#7C6CF2"), keys: arr<string>(o.keys).filter((k) => typeof k === "string") };
+  return { id: str(o.id) || uid(), name: str(o.name, "Group"), color: str(o.color, "#7C6CF2"), keys: arr<string>(o.keys).filter((k) => typeof k === "string"), zone: bool(o.zone, false) };
 }
 
 export function normalizeArtSet(a: any): ArtSet {
@@ -222,6 +259,7 @@ export function normalizePreset(p: any): Preset {
     activeArtSetId: artSets.some((a) => a.id === active) ? active : artSets[0].id,
     components: normalizeComponents(o.components),
     poses: arr(o.poses).map(normalizePose),
+    hands: arr(o.hands).map(normalizeHand),
     groups: arr(o.groups).map(normalizeGroup),
     mappings: arr(o.mappings).map(normalizeMapping),
     animation: { speed: num(obj(o.animation).speed, 1, 0.1, 5) },
@@ -244,6 +282,7 @@ export function normalizeView(v: any, isActive: boolean, fallbackCanvas = { widt
     components: normalizeComponents(o.components),
     mappings: arr(o.mappings).map(normalizeMapping),
     poses: arr(o.poses).map(normalizePose),
+    hands: arr(o.hands).map(normalizeHand),
   };
 }
 

@@ -97,6 +97,30 @@ Full run of all suites; e2e smoke; OBS check (real OBS if installed, otherwise C
 | Renderer check (real renderer + engine, test page) | hand template with curl poses on W/E/R: holding all three put each fingertip at 90° (3 joints × 30° through the chain) while the pinky stayed at 0°; releasing E returned only the middle finger; reset returned all |
 | Not verified | desktop app run with real key presses (the input path is unchanged since Phase 2 and was e2e-tested then; pose logic is pure TypeScript and covered above) |
 
+## Phase 4 results (2026-11-30)
+
+| Spec scenario (§8–10) | Covered by | Result |
+|---|---|---|
+| Right-zone key → hand moves to the keyboard after the delay, over the duration | unit (fake time) + live preview | pass: no movement inside the 80 ms delay; arrived at the keyboard anchor |
+| Mouse stays visible and stationary while the hand leaves | engine test + live preview | pass: mouse at (800, 380) throughout; never gets a routed pose |
+| Mouse keeps responding while the hand is away | engine test + live preview | pass: click glow shown while the hand was on the keyboard |
+| Mouse activity while the hand is on the keyboard → return | unit + live preview | pass |
+| Simultaneous keyboard + mouse; priorities; tie-break | unit (3 tests) + live preview | pass; tie-break by newest input event (D-016, found and fixed during testing) |
+| Quick taps shorter than the delay | unit | pass: hand stays |
+| Keys released / held during a transition | unit | pass: the move finishes, then the return timer runs |
+| Interrupted transition retargets without a jump | unit + live preview | pass: < 20 px change between frames in the unit test; 1 px in the preview |
+| Inactivity return, return disabled (0) | unit | pass |
+| Manual override holds against rules, automatic resumes | unit + engine message test + live preview | pass |
+| Reset / emergency stop / pause → home; view or preset change starts at home; same-view edits keep position | unit + engine tests | pass |
+| Missing anchors, disabled rules, hands without anchors | unit | pass |
+| Idle with hands at home costs no frames | engine test | pass |
+| Routing keys identified, others stay anonymous | Rust test | pass (zone + key rules in; unused groups and disabled rules out) |
+| Hands travel with their view | Rust view-swap test | pass |
+| Editing helpers + one-click setup route end to end | unit | pass |
+| UI flow (browser, dev shim): add hand, one-click setup, zone tinting, anchors, rules, test panel | live preview | pass |
+| Totals | | **76/76 TS, 18/18 Rust**, tsc clean, app + frontend build |
+| Not verified | desktop run with real hooks (your release build was running for your own testing, so it wasn't replaced); release installer not rebuilt for the same reason | — |
+
 ## Acceptance criteria per phase
 
 Defined in `HANDSTAGE_ROADMAP.md`; a phase is done only when its listed tests exist and pass, and the previous suites stay green.

@@ -73,7 +73,20 @@ You can animate a whole-hand image, or build a hand from separate parts (palm, f
 - **Use a pose:** in Input Mapping set **Target → A pose**. Map W to "Index pressing", E to "Middle pressing"… Holding several keys poses several fingers at once; releasing one only relaxes that finger. Priority still decides per part when two poses move the same finger.
 - **Add motion on top** (mapping mode) adds an offset/rotation/scale over whatever the part shows, e.g. a small tap on a finger that is already posed.
 
-## 8. Views (top-down, front-facing, custom)
+## 8. Hands that move between devices (Hands & Zones)
+
+The mouse and the hand should be **separate parts** (the sample preset already does this). Then:
+
+1. **Keyboard zones:** on **Hands & Zones**, create zones and click keys to add them (quick-fill "Left half" / "Right half"). Zones are physical keys, so they work with any layout, and you can share them via Import / export.
+2. **Add routed hand:** pick the hand part (e.g. "Right paw"). Its current layout position becomes the **Home** anchor.
+3. **Mouse ↔ keyboard setup** (one click) adds a "Keyboard" anchor, a "Right half" zone and two rules: *zone used → go to Keyboard*, *mouse used → go back to the mouse*.
+4. **Place anchors:** click **Show** (moves the hand there in the Rig Editor layout), drag the hand where it should rest, then **Set from layout**.
+5. **Tune rules:** priority (higher wins), **Delay** (ignore quick taps), **Linger** (stays active after the input stops), **Travel time**, easing. When nothing is active the hand returns home after **Return home after** (0 = stay).
+6. **Test** with the simulated keyboard and mouse beside the editor, or for real while another app is focused.
+
+Equal-priority rules follow whichever device you used most recently. **Go** buttons and the hotkeys "Send a hand to an anchor…" / "Hand back to automatic…" override the rules live (in OBS too). Emergency stop, reset, and preset or view changes send hands home.
+
+## 9. Views (top-down, front-facing, custom)
 
 A preset can hold several **views**. Each one is a separate rig: its own parts, artwork, positions, mappings and canvas size. HandStage never flips or re-uses one view's art to make another.
 
@@ -83,7 +96,7 @@ A preset can hold several **views**. Each one is a separate rig: its own parts, 
 - Themes, key groups, mouse calibration and hotkeys are shared by all views of a preset.
 - Each view can have its own canvas size; set your OBS source to the largest one, or keep the views the same size.
 
-## 9. Sharing
+## 10. Sharing
 
 **Presets → Export** creates a `.hspreset` file. With **Include artwork** on, every image the preset uses is packed inside. Anyone can import it via **Presets → Import**, or by dragging the file onto the window.
 

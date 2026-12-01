@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
   LayoutDashboard, MonitorPlay, Images, Workflow, Sparkles, Move, Layers, Keyboard, Radio, Settings as SettingsIcon,
-  OctagonX, Play, Shapes, Eye, EyeOff, ShieldCheck,
+  OctagonX, Play, Shapes, Hand, Eye, EyeOff, ShieldCheck,
 } from "lucide-react";
 import { startPanel, useStore, type Page } from "./store";
 import { api, errText } from "./api";
@@ -11,6 +11,7 @@ import { LivePreview } from "./pages/LivePreview";
 import { ArtLibrary } from "./pages/ArtLibrary";
 import { MappingPage } from "./pages/Mapping";
 import { StatesPage } from "./pages/States";
+import { HandsPage } from "./pages/Hands";
 import { AnimationPage } from "./pages/Animation";
 import { LayoutEditor } from "./pages/Layout";
 import { PresetsPage } from "./pages/Presets";
@@ -24,6 +25,7 @@ const NAV: { id: Page; label: string; icon: React.ReactNode }[] = [
   { id: "library", label: "Art Library", icon: <Images size={18} /> },
   { id: "states", label: "Art States", icon: <Shapes size={18} /> },
   { id: "mapping", label: "Input Mapping", icon: <Workflow size={18} /> },
+  { id: "hands", label: "Hands & Zones", icon: <Hand size={18} /> },
   { id: "animation", label: "Animation", icon: <Sparkles size={18} /> },
   { id: "layout", label: "Rig Editor", icon: <Move size={18} /> },
   { id: "presets", label: "Presets", icon: <Layers size={18} /> },
@@ -76,7 +78,7 @@ export default function App() {
 
   const paused = settings.trackingPaused;
   const Page = {
-    dashboard: Dashboard, preview: LivePreview, library: ArtLibrary, states: StatesPage, mapping: MappingPage, animation: AnimationPage,
+    dashboard: Dashboard, preview: LivePreview, library: ArtLibrary, states: StatesPage, hands: HandsPage, mapping: MappingPage, animation: AnimationPage,
     layout: LayoutEditor, presets: PresetsPage, hotkeys: HotkeysPage, obs: ObsPage, settings: SettingsPage,
   }[page];
 

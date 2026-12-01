@@ -6,7 +6,7 @@ import { componentOptions } from "../../shared/rig";
 import { Card, KeyCapture, Toggle } from "../components/ui";
 import { useStore } from "../store";
 
-export const ACTIONS: { value: string; label: string; arg?: "preset" | "artSet" | "element" | "layer" | "manual" | "view" }[] = [
+export const ACTIONS: { value: string; label: string; arg?: "preset" | "artSet" | "element" | "layer" | "manual" | "view" | "hand" | "handAnchor" }[] = [
   { value: "toggleOverlay", label: "Show / hide overlay" },
   { value: "pauseTracking", label: "Pause / resume tracking" },
   { value: "resumeTracking", label: "Resume tracking" },
@@ -19,6 +19,8 @@ export const ACTIONS: { value: string; label: string; arg?: "preset" | "artSet" 
   { value: "switchPreset", label: "Switch to preset…", arg: "preset" },
   { value: "nextView", label: "Next view" },
   { value: "switchView", label: "Switch to view…", arg: "view" },
+  { value: "handGoTo", label: "Send a hand to an anchor…", arg: "handAnchor" },
+  { value: "handAuto", label: "Hand back to automatic…", arg: "hand" },
   { value: "nextArtSet", label: "Next theme" },
   { value: "switchArtSet", label: "Switch to theme…", arg: "artSet" },
   { value: "toggleElement", label: "Toggle component…", arg: "element" },
@@ -35,6 +37,8 @@ function argOptions(kind: string | undefined, preset: Preset, presets: { id: str
     case "preset": return presets.map((p) => ({ value: p.id, label: p.name }));
     case "artSet": return preset.artSets.map((a) => ({ value: a.id, label: a.name }));
     case "view": return preset.views.map((v) => ({ value: v.id, label: v.name }));
+    case "hand": return preset.hands.map((h) => ({ value: h.id, label: h.name }));
+    case "handAnchor": return preset.hands.flatMap((h) => h.anchors.map((a) => ({ value: `${h.id}/${a.id}`, label: `${h.name} → ${a.name}` })));
     case "element": return componentOptions(preset.components);
     case "layer": return componentOptions(preset.components); // legacy action, same targets
     case "manual": return preset.mappings.filter((m) => m.trigger.type === "manual" || m.behavior === "oneshot").map((m) => ({ value: m.id, label: m.name }));

@@ -32,6 +32,7 @@ export function Preview({ live = true, checker = true, className = "", onRendere
       onMissingAsset: (id) => console.warn("missing asset", id),
     });
     rRef.current = r;
+    if (import.meta.env.DEV) (window as any).__hsPreview = r; // dev-only: lets tests drive the latest preview
     onRenderer?.(r);
     return () => {
       r.destroy();

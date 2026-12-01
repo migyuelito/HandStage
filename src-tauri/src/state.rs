@@ -393,6 +393,29 @@ impl AppState {
                 }
             }
         }
+        // Hand routing rules of the live view need the identities of their
+        // zone/key keys too (D-007); nothing else is added.
+        for hand in preset["hands"].as_array().into_iter().flatten() {
+            for rule in hand["rules"].as_array().into_iter().flatten() {
+                if rule["enabled"] == false {
+                    continue;
+                }
+                let w = &rule["when"];
+                match w["type"].as_str() {
+                    Some("key") => {
+                        if let Some(k) = w["key"].as_str() {
+                            relevant.insert(k.to_string());
+                        }
+                    }
+                    Some("zone") => {
+                        if let Some(keys) = groups.get(w["groupId"].as_str().unwrap_or("")) {
+                            relevant.extend(keys.iter().map(|s| s.to_string()));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
         let mut f = self.filter.write();
         f.relevant = relevant;
         f.excluded = settings.excluded_keys.iter().cloned().collect();

@@ -1,6 +1,25 @@
 # HandStage — Progress
 
-Last updated: 2026-11-30 · **Phase 3 (Poses and individual fingers): complete, awaiting review.** Phase 2 approved and committed (`a8202f2`).
+Last updated: 2026-11-30 · **Phase 4 (Input engine and device routing): complete, awaiting review.** Phase 3 approved and committed (`9276810`).
+
+## Phase 4 — completed ✅
+| Item | Where | Verified by |
+|---|---|---|
+| Keyboard zones = key groups with `zone: true`; visual zone editor (click keys, colours, Left/Right-half quick fill, use an existing group, import/export via clipboard JSON) | `types.ts`, `Hands.tsx` (ZoneEditor) | UI flow |
+| Hands per view: root part, anchors (captured from the layout), home, routing rules (zone / key / mouse → anchor, priority, delay, linger, travel time, easing), return-home timer, tie-break | `types.ts` (`HandDef`, `RouteRule`, `Anchor`), `schema.ts`, `VIEW_KEYS` (TS + Rust) | unit tests |
+| Hand state machine: delay, smooth moves from the current position (interruptions), return timer, overrides, recovery, clamped interpolation | `src/shared/hands.ts` | 15 unit tests |
+| Engine integration: key/mouse activity times, per-hand controllers kept across same-view edits and reset on view/preset change, reset sends hands home, cursor-follow pauses while away | `engine.ts`, `renderer.ts` | engine tests |
+| Rust: privacy filter adds keys used by routing rules; `handGoTo` / `handAuto` overrides (hotkeys, Go buttons) | `state.rs`, `actions.rs` | Rust tests |
+| Hands & Zones page: zone editor, hand cards (anchors, rules, return), one-click mouse ↔ keyboard setup, live target indicator, simulated keyboard/mouse test panel | `Hands.tsx`, `handOps.ts` | UI flow + unit test |
+| Hotkey actions: send a hand to an anchor, hand back to automatic | `Hotkeys.tsx` | — |
+
+**Found and fixed while testing:** typing right after a click left the hand on the mouse (tie-break used rule activation time); now the newest input event decides (D-016, regression test added). Interpolation could extrapolate if called with an earlier time; now clamped.
+
+**Phase 4 known issues:** overrides are live-only; a routed hand still drifts if its parent follows the cursor; the release exe/installer were not rebuilt (your release build was running). No regressions: all earlier tests pass.
+
+---
+
+## Phase 3 (approved)
 
 ## Phase 3 — completed ✅
 | Item | Where | Verified by |
@@ -61,7 +80,7 @@ Phase 1 covered roadmap P0 (rig foundation) plus the core of P1 (component edito
 Stream-safe mode · context menus · simple/advanced toggle · pivot drag handle on canvas · multi-select · copy/paste between presets.
 
 ## Not started (later phases, unchanged)
-Zones, routing, hand state machines (P4) · key/mouse-button components (P5) · keyframe animation editor (P6) · rig export extras (P7) · device abstraction (P8).
+Key/mouse-button components (P5) · keyframe animation editor (P6) · rig export extras (P7) · device abstraction (P8).
 
 ## Bugs / issues
 | # | Severity | Status | Issue |
@@ -76,7 +95,7 @@ Zones, routing, hand state machines (P4) · key/mouse-button components (P5) · 
 None found. All 30 pre-existing tests pass unchanged in meaning (engine tests were ported to component ids). The renderer comparison against the previous commit matched to the pixel, and hotkeys, overlay connection and live config work end to end.
 
 ## Testing status
-57 TypeScript tests (engine 19, rig 15, rig operations 7, views 7, poses 9) · 17 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
+76 TypeScript tests (engine 19, rig 15, rig operations 7, views 7, poses 9, hands 19) · 18 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
 
 ## Known limitations (new this phase)
 Transforms compose without shear; attachment points carry position only (no rotation); art-less groups show their canvas box only when selected. Full list in docs/LIMITATIONS.md.

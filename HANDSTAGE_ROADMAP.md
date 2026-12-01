@@ -54,7 +54,7 @@ View manager (create, rename, duplicate, delete custom, set kinds), per-view can
 Pose editor (capture the current component transforms into a named pose, duplicate, reuse, preview), mappings can target poses, `additive` blend, finger template (palm + 5 fingers × N joints with attach points) as an optional generator.
 *Acceptance:* W+E+R held → three fingers each in their own pose at once; releasing E only resets E's finger.
 
-### P4 · Zones, routing, hand state machines ⬜ (core feature)
+### P4 · Zones, routing, hand state machines ✅ (Phase 4, 2026-11-30)
 Visual zone editor on the keyboard canvas (multi-select, colour, hand), import/export zones, anchors per view, routing rules (trigger zone/mouse/custom, delay, duration, easing, return delay/condition, priorities, simultaneous policy, auto/manual), hand state machine with interruption retargeting and recovery, manual override actions/hotkeys, default "right hand mouse ↔ right keyboard zone" template.
 *Acceptance (from spec §8–10, all as automated tests):* the mouse stays visible and stationary when the hand leaves; mouse clicks during a transition still animate the mouse; right-zone keys move the hand; idle/mouse activity returns it; interruption mid-tween never snaps; reset/emergency stop/pause/preset change/view change/reconnect leave every hand at a valid anchor.
 
