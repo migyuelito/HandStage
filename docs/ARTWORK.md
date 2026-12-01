@@ -1,0 +1,54 @@
+# Preparing and mapping your artwork
+
+HandStage never requires a particular art style or a fixed number of images. One image per element is enough to start; add more states whenever you like.
+
+## 1. Draw
+
+| Tip | Why |
+|---|---|
+| **Transparent PNG** (or WebP) | Clean edges over your stream. JPG has no transparency. |
+| **Same canvas size for every state of one element** (e.g. all left-hand images 600×600) | Layers and state swaps line up perfectly with no offsets to fiddle with. |
+| **Centre the art the same way in every state** | The element's anchor is the image centre. |
+| **Draw at the size you'll display, or larger** | Downscaling stays crisp; upscaling blurs. |
+| **SVG is fine** | Scales without blur. Scripts inside SVGs never run (they're shown as images). |
+
+### Animation options
+- **Animated GIF / animated WebP / APNG**: imported as a single image; they play on their own.
+- **Frame sequence**: export `walk1.png, walk2.png … walk10.png`, then use **Art Library → Import frame animation**. Frames are sorted naturally (2 before 10). Set the FPS and loop options.
+- **Sprite sheet**: import the sheet as an image, then set **Type → Sprite sheet**, plus columns, rows, and frame count. Frames read left→right, top→bottom.
+
+## 2. Suggested sets (all optional)
+
+| Element | Typical images |
+|---|---|
+| Left hand / paw | idle, pressing (generic), optionally per-key poses (W, A, S, D, Space, Shift) |
+| Right hand on mouse | idle, left-click, right-click |
+| Mouse | body, left-glow, right-glow, wheel-glow (overlays) |
+| Keyboard | base, optional key-glow overlay |
+| Effects | sparkles, hearts, sweat drops (one-shot animations) |
+
+## 3. Build it in HandStage
+
+1. **Art Library**: drag your files in. Give them names and categories (categories are just labels and are optional).
+2. **Layout Editor → Add element** for each thing on screen (Left hand, Mouse…). Give each element **layers** (e.g. *Sleeve*, *Hand*, *Fingers*) and choose each layer's **idle artwork**. Drag to position, use the corner handle to scale and the top handle to rotate. Click **Save as home** when you're happy.
+3. **Input Mapping → Key groups**: e.g. "Left-hand keys" (use the templates).
+4. **Input Mapping → New mapping**:
+   - *When*: a key, combo, group, any key, mouse button, scroll, mouse movement, or manual trigger.
+   - *Show*: element + layer + artwork. **Replace** swaps the layer's image; **Overlay** draws on top (great for glows and effects).
+   - *Behaviour*: **While held**, **Play once** (with a duration; 0 = the animation's length), or **Toggle**.
+   - **Priority** decides who wins when several replace-mappings target the same layer. A specific key (e.g. W, priority 20) beats its group (priority 10).
+   - **Offset / rotate / scale** move the art while active (e.g. the hand reaches toward W). **Keep current image** animates the existing art without swapping it.
+   - **On release**: an optional short "lifting off" frame.
+5. Test it with the **Live Preview** simulator, or press real keys and watch active mappings glow in the mapping list.
+
+## 4. Art sets (alternate outfits)
+
+**Presets → Art sets** creates sets like *Day / Night / Winter*. For each image used in the preset, choose a replacement. Mappings stay the same, and HandStage swaps images on the fly. Switch with a Dashboard button or the **Next art set** hotkey. A mapping can also be limited to one art set.
+
+## 5. Sharing
+
+**Presets → Export** creates a `.hspreset` file. With **Include artwork** on, every image the preset uses is packed inside. Anyone can import it via **Presets → Import**, or by dragging the file onto the window.
+
+## Replacing art later
+
+Select an image in the Art Library and click **Replace file**. Every mapping that uses it updates instantly, including in OBS.

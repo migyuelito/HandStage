@@ -1,0 +1,324 @@
+import { useEffect, useMemo, useState } from "react";
+import { Plus, Copy, Trash2, Search, AlertTriangle, Code2, Users, Zap } from "lucide-react";
+import type { Renderer } from "../../shared/renderer";
+import { comboLabel, GROUP_TEMPLATES, keyLabel } from "../../shared/keys";
+import { defaultMapping, mappingProblems, normalizePreset, uid } from "../../shared/schema";
+import type { KeyGroup, Mapping, Preset, Trigger } from "../../shared/types";
+import { AssetPicker } from "../components/AssetPicker";
+import { Card, ConfirmButton, Empty, Field, KeyCapture, Modal, NumberInput, Select, Toggle } from "../components/ui";
+import { Preview } from "../components/Preview";
+import { VirtualKeyboard } from "../components/VirtualKeyboard";
+import { useStore } from "../store";
+
+export function triggerLabel(t: Trigger, p: Preset): string {
+  switch (t.type) {
+    case "key": return keyLabel(t.key);
+    case "combo": return t.keys.length ? comboLabel(t.keys) : "(empty combo)";
+    case "group": return `Group: ${p.groups.find((g) => g.id === t.groupId)?.name ?? "?"}`;
+    case "anyKey": return "Any key";
+    case "mouse": return `${t.button[0].toUpperCase()}${t.button.slice(1)} mouse button`;
+    case "wheel": return `Scroll ${t.dir}`;
+    case "mouseMove": return "Mouse moving";
+    case "manual": return "Manual / hotkey";
+  }
+}
+
+const TRIGGER_TYPES: { value: Trigger["type"]; label: string }[] = [
+  { value: "key", label: "Single key" },
+  { value: "combo", label: "Key combination (all held)" },
+  { value: "group", label: "Key group (any key in group)" },
+  { value: "anyKey", label: "Any key" },
+  { value: "mouse", label: "Mouse button" },
+  { value: "wheel", label: "Scroll wheel" },
+  { value: "mouseMove", label: "Mouse movement" },
+  { value: "manual", label: "Manual / hotkey / button" },
+];
+
+function defaultTrigger(type: Trigger["type"], p: Preset): Trigger {
+  switch (type) {
+    case "key": return { type, key: "Space" };
+    case "combo": return { type, keys: [] };
+    case "group": return { type, groupId: p.groups[0]?.id ?? "" };
+    case "mouse": return { type, button: "left" };
+    case "wheel": return { type, dir: "down" };
+    default: return { type } as Trigger;
+  }
+}
+
+export function MappingPage() {
+  const { preset, library, editPreset } = useStore();
+  const [selId, setSelId] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [elFilter, setElFilter] = useState("");
+  const [renderer, setRenderer] = useState<Renderer | null>(null);
+  const [active, setActive] = useState<Set<string>>(new Set());
+  const [groupsOpen, setGroupsOpen] = useState(false);
+  const [jsonOpen, setJsonOpen] = useState(false);
+
+  useEffect(() => {
+    if (!renderer) return;
+    const t = window.setInterval(() => setActive(renderer.engine.activeMappingIds()), 100);
+    return () => clearInterval(t);
+  }, [renderer]);
+
+  if (!preset) return null;
+  const sel = preset.mappings.find((m) => m.id === selId) ?? null;
+  const list = preset.mappings.filter(
+    (m) => (!elFilter || m.elementId === elFilter) && (!q || `${m.name} ${triggerLabel(m.trigger, preset)}`.toLowerCase().includes(q.toLowerCase())),
+  );
+  const update = (id: string, fn: (m: Mapping) => void) => editPreset((p) => { const m = p.mappings.find((x) => x.id === id); if (m) fn(m); });
+
+  const add = () => {
+    const el = preset.elements.find((e) => e.id === elFilter) ?? preset.elements[0];
+    const m = defaultMapping({ name: "New mapping", elementId: el?.id ?? "", layerId: el?.layers[el.layers.length - 1]?.id ?? "", trigger: { type: "key", key: "Space" } });
+    editPreset((p) => { p.mappings.push(m); }, { immediate: true });
+    setSelId(m.id);
+  };
+
+  return (
+    <div>
+      <div className="page-head">
+        <div>
+          <h1>Input Mapping</h1>
+          <p className="sub">Connect inputs to artwork: “when this happens, show that on this layer”. Highest priority wins; overlays stack on top.</p>
+        </div>
+        <div className="row gap">
+          <button className="btn" onClick={() => setGroupsOpen(true)}><Users size={16} /> Key groups ({preset.groups.length})</button>
+          <button className="btn ghost" onClick={() => setJsonOpen(true)} title="Advanced: edit the preset as JSON"><Code2 size={16} /> Advanced</button>
+          <button className="btn primary" onClick={add} disabled={!preset.elements.length}><Plus size={16} /> New mapping</button>
+        </div>
+      </div>
+      {!preset.elements.length && <div className="banner warn"><AlertTriangle size={16} /> Add an element with at least one layer in the Layout Editor first — mappings need a target.</div>}
+
+      <div className="map-layout">
+        <div className="col">
+          <div className="toolbar">
+            <span className="search"><Search size={15} /><input placeholder="Search mappings…" value={q} onChange={(e) => setQ(e.target.value)} /></span>
+            <select value={elFilter} onChange={(e) => setElFilter(e.target.value)}>
+              <option value="">All elements</option>
+              {preset.elements.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+            </select>
+          </div>
+          <div className="map-list">
+            {list.length === 0 && <Empty title="No mappings yet">Create one with “New mapping”.</Empty>}
+            {list.map((m) => {
+              const el = preset.elements.find((e) => e.id === m.elementId);
+              const ly = el?.layers.find((l) => l.id === m.layerId);
+              const problems = mappingProblems(m, preset, library);
+              return (
+                <button key={m.id} className={`map-row ${m.id === selId ? "sel" : ""} ${active.has(m.id) ? "live" : ""} ${m.enabled ? "" : "off"}`} onClick={() => setSelId(m.id)}>
+                  <span className="map-trigger">{triggerLabel(m.trigger, preset)}</span>
+                  <span className="map-arrow">→</span>
+                  <span className="map-target">
+                    <strong>{m.name}</strong>
+                    <span className="hint">{el?.name ?? "?"} › {ly?.name ?? "?"} · {m.mode} · {m.behavior} · P{m.priority}</span>
+                  </span>
+                  {problems.length > 0 && <AlertTriangle size={15} className="warn-icon" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="col">
+          <Card title="Test it" actions={<span className="hint">Press your real keys / mouse — active mappings glow.</span>}>
+            <Preview className="map-preview" onRenderer={setRenderer} />
+          </Card>
+          {sel ? (
+            <MappingEditor key={sel.id} m={sel} preset={preset} update={(fn) => update(sel.id, fn)}
+              onDuplicate={() => { const c = { ...structuredClone(sel), id: uid(), name: sel.name + " copy" }; editPreset((p) => { p.mappings.splice(p.mappings.indexOf(p.mappings.find((x) => x.id === sel.id)!) + 1, 0, c); }); setSelId(c.id); }}
+              onDelete={() => { editPreset((p) => { p.mappings = p.mappings.filter((x) => x.id !== sel.id); }); setSelId(null); }}
+              onTest={() => renderer?.input({ type: "trigger", id: sel.id })}
+            />
+          ) : (
+            <Card><Empty title="Select a mapping to edit it" /></Card>
+          )}
+        </div>
+      </div>
+      {groupsOpen && <GroupsModal onClose={() => setGroupsOpen(false)} />}
+      {jsonOpen && <JsonModal onClose={() => setJsonOpen(false)} />}
+    </div>
+  );
+}
+
+function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m: Mapping; preset: Preset; update: (fn: (m: Mapping) => void) => void; onDuplicate: () => void; onDelete: () => void; onTest: () => void }) {
+  const library = useStore((s) => s.library);
+  const el = preset.elements.find((e) => e.id === m.elementId);
+  const problems = mappingProblems(m, preset, library);
+  const t = m.trigger;
+  return (
+    <Card title={<input className="title-input" value={m.name} onChange={(e) => update((x) => { x.name = e.target.value; })} />}
+      actions={<>
+        <Toggle checked={m.enabled} onChange={(v) => update((x) => { x.enabled = v; })} label="On" />
+        {(m.trigger.type === "manual" || m.behavior === "oneshot") && <button className="btn small" onClick={onTest} title="Play in the test preview"><Zap size={14} /></button>}
+        <button className="btn small" onClick={onDuplicate} title="Duplicate"><Copy size={14} /></button>
+        <ConfirmButton className="btn small danger" onConfirm={onDelete} confirmText="Delete?"><Trash2 size={14} /></ConfirmButton>
+      </>}>
+      {problems.map((p, i) => <div key={i} className="banner warn small"><AlertTriangle size={14} /> {p}</div>)}
+
+      <div className="editor-section">
+        <h4>When…</h4>
+        <div className="grid2">
+          <Field label="Trigger">
+            <Select value={t.type} onChange={(type) => update((x) => { x.trigger = defaultTrigger(type, preset); })} options={TRIGGER_TYPES} />
+          </Field>
+          {t.type === "key" && <Field label="Key"><KeyCapture value={[t.key]} onChange={(k) => update((x) => { x.trigger = { type: "key", key: k[0] }; })} /></Field>}
+          {t.type === "combo" && <Field label="Keys (all held)"><KeyCapture mode="combo" value={t.keys} onChange={(k) => update((x) => { x.trigger = { type: "combo", keys: k }; })} /></Field>}
+          {t.type === "group" && (
+            <Field label="Group">
+              <Select value={t.groupId} onChange={(g) => update((x) => { x.trigger = { type: "group", groupId: g }; })}
+                options={[{ value: "", label: "Choose…" }, ...preset.groups.map((g) => ({ value: g.id, label: `${g.name} (${g.keys.length} keys)` }))]} />
+            </Field>
+          )}
+          {t.type === "mouse" && (
+            <Field label="Button">
+              <Select value={t.button} onChange={(b) => update((x) => { x.trigger = { type: "mouse", button: b }; })}
+                options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }, { value: "middle", label: "Middle" }, { value: "x1", label: "Side button 1 (back)" }, { value: "x2", label: "Side button 2 (forward)" }]} />
+            </Field>
+          )}
+          {t.type === "wheel" && (
+            <Field label="Direction">
+              <Select value={t.dir} onChange={(d) => update((x) => { x.trigger = { type: "wheel", dir: d }; })}
+                options={[{ value: "up", label: "Up" }, { value: "down", label: "Down" }, { value: "left", label: "Tilt left" }, { value: "right", label: "Tilt right" }]} />
+            </Field>
+          )}
+          {t.type === "manual" && <div className="hint">Fire it from the Dashboard, the Live Preview, or a hotkey (Hotkeys → “Trigger custom animation”).</div>}
+          {t.type === "anyKey" && <div className="hint">Reacts to any tracked key, even unmapped ones (they stay anonymous).</div>}
+        </div>
+      </div>
+
+      <div className="editor-section">
+        <h4>Show…</h4>
+        <div className="grid2">
+          <Field label="Element">
+            <Select value={m.elementId} onChange={(id) => update((x) => { x.elementId = id; const e = preset.elements.find((e) => e.id === id); x.layerId = e?.layers[e.layers.length - 1]?.id ?? ""; })}
+              options={[{ value: "", label: "Choose…" }, ...preset.elements.map((e) => ({ value: e.id, label: e.name }))]} />
+          </Field>
+          <Field label="Layer">
+            <Select value={m.layerId} onChange={(id) => update((x) => { x.layerId = id; })}
+              options={[{ value: "", label: "Choose…" }, ...(el?.layers ?? []).map((l) => ({ value: l.id, label: l.name }))]} />
+          </Field>
+          <Field label="How">
+            <Select value={m.mode} onChange={(v) => update((x) => { x.mode = v; })}
+              options={[{ value: "replace", label: "Replace the layer's image" }, { value: "overlay", label: "Overlay on top of the layer" }]} />
+          </Field>
+          <Field label="Artwork">
+            {m.mode === "replace" && m.keepImage ? (
+              <div className="hint">Keeps the current image (only moves/rotates/scales it).</div>
+            ) : (
+              <AssetPicker value={m.assetId} onChange={(id) => update((x) => { x.assetId = id; })} noneLabel={m.mode === "replace" ? "Hide layer" : "None"} />
+            )}
+          </Field>
+        </div>
+        {m.mode === "replace" && <Toggle label="Keep current image, just animate it" hint="Use offset / rotation / scale below to move the existing art (e.g. a hand reaching for a key)." checked={m.keepImage} onChange={(v) => update((x) => { x.keepImage = v; })} />}
+      </div>
+
+      <div className="editor-section">
+        <h4>Behaviour</h4>
+        <div className="grid3">
+          <Field label="Behaviour">
+            <Select value={m.behavior} onChange={(v) => update((x) => { x.behavior = v; })}
+              options={[{ value: "hold", label: "While held" }, { value: "oneshot", label: "Play once" }, { value: "toggle", label: "Toggle on/off" }]} />
+          </Field>
+          <Field label="Priority" hint="Higher wins"><NumberInput value={m.priority} onChange={(v) => update((x) => { x.priority = Math.round(v); })} /></Field>
+          <Field label={m.behavior === "oneshot" ? "Duration" : "Min. pulse"} hint={m.behavior === "oneshot" ? "0 = animation length" : "Scroll/manual pulses"}>
+            <NumberInput value={m.duration} min={0} suffix="ms" onChange={(v) => update((x) => { x.duration = v; })} />
+          </Field>
+          <Field label="Transition"><NumberInput value={m.transitionMs} min={0} max={5000} suffix="ms" onChange={(v) => update((x) => { x.transitionMs = v; })} /></Field>
+          <Field label="Art set">
+            <Select value={m.artSetId ?? ""} onChange={(v) => update((x) => { x.artSetId = v || null; })}
+              options={[{ value: "", label: "All art sets" }, ...preset.artSets.map((a) => ({ value: a.id, label: `Only “${a.name}”` }))]} />
+          </Field>
+          <div className="field"><span className="field-label">&nbsp;</span><Toggle label="Loop frames" checked={m.loop} onChange={(v) => update((x) => { x.loop = v; })} /></div>
+        </div>
+      </div>
+
+      <div className="editor-section">
+        <h4>Move / rotate / scale while active</h4>
+        <div className="grid4">
+          <Field label="Offset X"><NumberInput value={m.offsetX} suffix="px" onChange={(v) => update((x) => { x.offsetX = v; })} /></Field>
+          <Field label="Offset Y"><NumberInput value={m.offsetY} suffix="px" onChange={(v) => update((x) => { x.offsetY = v; })} /></Field>
+          <Field label="Rotate"><NumberInput value={m.rotate} suffix="°" onChange={(v) => update((x) => { x.rotate = v; })} /></Field>
+          <Field label="Scale"><NumberInput value={m.scale} step={0.05} min={0.01} onChange={(v) => update((x) => { x.scale = v; })} /></Field>
+        </div>
+      </div>
+
+      {m.behavior === "hold" && m.mode === "replace" && (
+        <div className="editor-section">
+          <h4>On release (optional)</h4>
+          <div className="grid2">
+            <Field label="Release artwork"><AssetPicker value={m.releaseAssetId} onChange={(id) => update((x) => { x.releaseAssetId = id; })} noneLabel="No release frame" /></Field>
+            <Field label="Show for"><NumberInput value={m.releaseMs} min={0} suffix="ms" onChange={(v) => update((x) => { x.releaseMs = v; })} /></Field>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function GroupsModal({ onClose }: { onClose: () => void }) {
+  const { preset, editPreset } = useStore();
+  const [selId, setSelId] = useState<string | null>(preset?.groups[0]?.id ?? null);
+  if (!preset) return null;
+  const g = preset.groups.find((x) => x.id === selId);
+  const upd = (fn: (g: KeyGroup) => void) => editPreset((p) => { const x = p.groups.find((y) => y.id === selId); if (x) fn(x); });
+  const used = (id: string) => preset.mappings.filter((m) => m.trigger.type === "group" && m.trigger.groupId === id).length;
+  return (
+    <Modal title="Key groups" wide onClose={onClose}>
+      <p className="hint">Groups let one mapping react to many keys (e.g. all left-hand keys → left paw pressing). Only keys used by your mappings are ever tracked.</p>
+      <div className="groups-layout">
+        <div className="group-list">
+          {preset.groups.map((x) => (
+            <button key={x.id} className={`group-row ${x.id === selId ? "sel" : ""}`} onClick={() => setSelId(x.id)}>
+              <span className="swatch" style={{ background: x.color }} />{x.name}<span className="hint">{x.keys.length}</span>
+            </button>
+          ))}
+          <button className="btn small" onClick={() => { const id = uid(); editPreset((p) => { p.groups.push({ id, name: "New group", color: "#7C6CF2", keys: [] }); }); setSelId(id); }}><Plus size={14} /> New group</button>
+        </div>
+        {g ? (
+          <div className="col">
+            <div className="row gap">
+              <input className="grow" value={g.name} onChange={(e) => upd((x) => { x.name = e.target.value; })} />
+              <input type="color" value={g.color} onChange={(e) => upd((x) => { x.color = e.target.value; })} />
+              <select value="" onChange={(e) => { const keys = GROUP_TEMPLATES[e.target.value]; if (keys) upd((x) => { x.keys = [...new Set([...x.keys, ...keys])]; }); }}>
+                <option value="">Add template…</option>
+                {Object.keys(GROUP_TEMPLATES).map((k) => <option key={k}>{k}</option>)}
+              </select>
+              <button className="btn small" onClick={() => upd((x) => { x.keys = []; })}>Clear</button>
+              <ConfirmButton className="btn small danger" onConfirm={() => { editPreset((p) => { p.groups = p.groups.filter((y) => y.id !== g.id); }); setSelId(null); }}
+                confirmText={used(g.id) ? `Used by ${used(g.id)}! Delete?` : "Delete?"}><Trash2 size={14} /></ConfirmButton>
+            </div>
+            <p className="hint">Click keys to add or remove them.</p>
+            <VirtualKeyboard selected={new Set(g.keys)} onKey={(code) => upd((x) => { x.keys = x.keys.includes(code) ? x.keys.filter((k) => k !== code) : [...x.keys, code]; })} />
+          </div>
+        ) : <Empty title="Select or create a group" />}
+      </div>
+    </Modal>
+  );
+}
+
+function JsonModal({ onClose }: { onClose: () => void }) {
+  const { preset, setPreset, toast } = useStore();
+  const initial = useMemo(() => JSON.stringify(preset, null, 2), [preset]);
+  const [text, setText] = useState(initial);
+  const [error, setError] = useState("");
+  return (
+    <Modal title="Advanced: preset JSON" wide onClose={onClose}
+      footer={<>
+        <span className="hint grow">Changes are validated; unknown fields are dropped and missing ones get defaults.</span>
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn primary" onClick={() => {
+          try {
+            const parsed = JSON.parse(text);
+            const p = normalizePreset({ ...parsed, id: preset!.id });
+            setPreset(p);
+            toast("Preset updated", "success");
+            onClose();
+          } catch (e) { setError(String(e)); }
+        }}>Apply</button>
+      </>}>
+      {error && <div className="banner bad small">{error}</div>}
+      <textarea className="code" spellCheck={false} value={text} onChange={(e) => { setText(e.target.value); setError(""); }} />
+    </Modal>
+  );
+}

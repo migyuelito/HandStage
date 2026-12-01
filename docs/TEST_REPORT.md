@@ -1,0 +1,45 @@
+# Test report — HandStage 1.0.0
+
+Test date: 2026-11-30 · Windows 11 Pro (build 26300) · Intel i9-13900K · Node 26.13 · Rust 1.100 · Tauri 2.13
+
+## Summary
+
+| Area | Result | How it was verified |
+|---|---|---|
+| Rust unit + integration tests | **10/10 pass** | `cargo test --lib` |
+| Visual-state engine tests | **16/16 pass** | `npx vitest run` |
+| TypeScript type check | **pass** | `npx tsc --noEmit` |
+| Release build + installers | **pass** | `npm run tauri build` → NSIS 2.0 MB, MSI 2.9 MB, exe 6.1 MB |
+| Global keyboard hook | **pass** | Synthetic key events injected with `keybd_event` while another app was focused; received by a WebSocket client acting as OBS |
+| Global mouse hook (buttons, wheel, position) | **pass** | Injected wheel and move events, plus real mouse use during tests |
+| Privacy filter | **pass** | Mapped key (Left Shift) sent with identity; unmapped keys (F15, F9) arrived only as anonymous `{"t":"a"}` pulses |
+| Global hotkeys | **pass** | Ctrl+Shift+F9 hid/showed the overlay; Ctrl+Shift+F11 switched art set Day→Night→Day; persisted to disk |
+| Emergency stop / resume | **pass** | After Ctrl+Shift+F12, an injected Shift produced no events; Ctrl+Shift+F10 resumed; key-ups for keys held at stop still delivered (no stuck states) |
+| Overlay rendering (OBS page) | **pass** | Loaded in a browser: transparent background, sample art correct; holding Shift showed the pressed paw at its offset, live |
+| Live art-set switch in overlay | **pass** | Paws changed to Night artwork without a reload |
+| Overlay auto-reconnect | **pass** | App killed → overlay showed "closed"; app restarted → "connected" again with no refresh |
+| Production overlay serving | **pass** | `/overlay` served from the embedded bundle (200 text/html), JS bundle 200; non-asset paths 404 |
+| Server security | **pass** | Bound to 127.0.0.1 only (netstat); bad WebSocket token → close code 1008; `Host: evil.com` → 403; path traversal in `/art` → 400 |
+| Single instance | **pass** | Second launch → still one process |
+| Automatic backups | **pass** | `backups/auto-<time>` created on each start |
+| Shutdown | **pass** | Killing the process removed the listener; hooks are process-bound and are also explicitly removed on normal exit (`RunEvent::Exit`) |
+| Idle resource use | **pass** | Main process ~33 MB working set; ~2% of one core over 10 s while forwarding live mouse movement |
+| Control panel UI | **pass (visual)** | Every page rendered against live app data in a browser via the dev-only IPC shim: Dashboard, Live Preview, Art Library, Input Mapping (editor + live highlight of active mappings during a real held key), Animation, Layout Editor (selection, handles, properties), Presets (art-set swap table), Hotkeys (conflict / single-key warnings), OBS Setup, Settings. No console errors. |
+
+## Automated test details
+
+**Engine (`src/shared/engine.test.ts`)**: idle state; releasing one of two held keys falls back to the other (not idle); priority beats recency; group active while any member is held; combos need all keys; one-shot outlives a short tap; toggle; minimum click display time; scroll pulse duration; overlays stack without replacing; art-set swaps for idle and mapped states; release frame; manual triggers; reset clears everything; W+A+Shift+click simultaneously; cursor dead zone and clamping.
+
+**Rust**: scan code → physical key names (incl. extended keys, numpad vs arrows); vk fallback; hotkey modifier normalisation; image sniffing rejects mislabelled files; natural frame ordering; referenced-asset discovery including art-set swap keys; first-run sample install and relevant-key filter; import validation (good PNG accepted, fake PNG and .txt rejected); frame-sequence import; replace keeps the id but changes the file name; delete removes files; `.hspreset` export with artwork → import into a fresh profile (14 images restored, id collision handled); backup → delete → restore; cannot delete the last preset; corrupted `settings.json` is moved aside, defaults load, and an error is logged.
+
+## Not verified automatically
+
+These were implemented and compile and type-check, but were not driven end-to-end in the native window:
+
+- Native file dialogs (Import images / frames / preset, Export, Backup, Restore) and window drag-and-drop. The underlying Rust commands *are* covered by the integration tests above.
+- Tray menu clicks, close-to-tray, start minimized, launch on Windows startup.
+- Running the NSIS / MSI installers. They were built successfully, but not installed on this machine to avoid changing the system.
+- Behaviour inside elevated games or with anti-cheat (see LIMITATIONS.md).
+- Inside OBS Studio itself (OBS isn't installed here). The overlay was tested in Chromium, which is the engine OBS Browser Source uses.
+
+**Recommended manual checklist:** install the NSIS build; import a PNG by dragging it in; export and re-import a preset; add the URL to OBS; test the tray menu and the Ctrl+Shift+F9/F10/F11/F12 hotkeys while a game is focused.
