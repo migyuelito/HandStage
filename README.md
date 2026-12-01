@@ -27,6 +27,8 @@ It is separate from your VTuber model. It does not need a webcam, face tracking,
 - **Transitions**: per-state duration and easing (smooth, linear, in-out, bouncy overshoot), plus a global animation speed.
 - **Visual layout editor**: drag, scale, rotate, align, lock, grid and snapping, undo/redo, any canvas size.
 - **Presets and themes**: switch whole setups live. Export a `.hspreset` that bundles its artwork to share with others.
+- **Stream-safe mode**: one click (top bar, tray or hotkey) locks editing during a stream so nothing gets moved by accident; hotkeys, views, presets, themes and emergency stop keep working.
+- **Rig repair**: Settings → Diagnostics lists broken references (left behind after deleting parts, poses, animations or zones) and repairs them in one click. Missing artwork is reported, never removed.
 - **Private by design**: not a keylogger (see [Privacy](#privacy)).
 - **Lightweight**: about 0% CPU when idle. Only changed DOM nodes update, and animation frames only run while something is animating.
 

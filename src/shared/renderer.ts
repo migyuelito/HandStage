@@ -220,7 +220,8 @@ export class Renderer {
     this.assets = new Map(library.assets.map((a) => [a.id, a]));
     this.missing.clear();
     const viewKey = `${preset.id}/${preset.activeViewId}`;
-    const viewChanged = this.viewKey !== "" && viewKey !== this.viewKey && this.engine.preset?.id === preset.id;
+    const rigChanged = viewKey !== this.viewKey; // another view or preset
+    const viewChanged = this.viewKey !== "" && rigChanged && this.engine.preset?.id === preset.id;
     if (viewChanged && preset.viewTransition.type === "fade" && preset.viewTransition.ms > 0 && this.live.animationsEnabled) {
       this.crossFade(preset.viewTransition.ms);
     }
@@ -233,6 +234,10 @@ export class Renderer {
     if (key !== this.structureKey) {
       this.structureKey = key;
       this.build(preset.components);
+    }
+    if (rigChanged) {
+      // a new rig starts clean: no motion carried over from parts of the old view/preset
+      for (const v of this.views.values()) { v.cur = { ...NO_DELTA }; v.tween = null; v.fx = 0; v.fy = 0; }
     }
     this.stage.style.width = `${preset.canvas.width}px`;
     this.stage.style.height = `${preset.canvas.height}px`;
@@ -307,6 +312,8 @@ export class Renderer {
     const p = this.engine.preset;
     if (!p) return;
     this.engine.evaluate(now);
+    // hidden overlay: keep the input state current but skip all drawing work
+    if (!this.live.overlayVisible) return;
     let more = this.engine.busy(now);
     const cursor = this.engine.cursorNormalized(this.screen);
     const sm = p.mouse.smoothing;

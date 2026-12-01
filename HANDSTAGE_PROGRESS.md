@@ -1,8 +1,23 @@
 # HandStage — Progress
 
-Last updated: 2026-11-30 · **Phase 6 (Advanced animation): complete, awaiting review.** Phase 5 approved and committed (`d53d2be`).
+Last updated: 2026-11-30 · **Phase 7 (Streaming integration, stability, polish): complete, awaiting review.** Phase 6 approved and committed (`f1efaa6`).
 
-## Phase 6 — completed ✅
+## Phase 7 — completed ✅
+| Item | Where | Verified by |
+|---|---|---|
+| Stream-safe mode: locks rig/preset editing in the panel (toast explains why); live toggles, views, themes, presets, hand overrides, hotkeys and emergency stop keep working. Top-bar button, Settings toggle, hotkey action and tray item | `state.rs`, `actions.rs` (`toggleStreamSafe`), `lib.rs` (tray), `store.ts`, `App.tsx`, `Settings.tsx`, `Hotkeys.tsx` | desktop e2e (hotkey flips the saved setting on/off) |
+| Tray: "Next view" and "Stream-safe mode on / off" next to pause and emergency stop | `lib.rs` | build + manual |
+| Overlay drops all held state when the app disconnects or the token is rejected (nothing stays "pressed" on stream); held keys are resent on reconnect | `overlay/main.ts` | **real OBS**: killed the app with Shift held, the paw returned home; after relaunch input worked again |
+| View/preset switch clears every part's tween, offset and follow motion (no part left mid-animation in the new rig) | `renderer.ts` | desktop e2e, real OBS |
+| Hidden overlay stops drawing (engine keeps running, so showing it again is exact) | `renderer.ts` | real OBS hide/show |
+| Rig recovery: Diagnostics lists every dangling reference (mappings, poses, clip tracks, hands, rules, missing art) and **Repair broken references** removes only what can't work; missing artwork is reported, never removed | `rigHealth.ts`, `Settings.tsx` | `rigHealth.test.ts` |
+| Emergency stop / reset clears keys, buttons, toggles, one-shots, clips and hand overrides | engine (existing), test added | unit test + desktop e2e |
+
+**Phase 7 known issues:** A5 (HandStage's own focused window doesn't see keys) still applies; stream-safe mode guards the panel only (by design, D-012). No regressions: all earlier tests pass.
+
+---
+
+## Phase 6 (approved)
 | Item | Where | Verified by |
 |---|---|---|
 | Clips: per-view keyframed animations of any parts (tracks), loop, idle, duration, add/override blending, priority | `types.ts` (`Clip`, `ClipTrack`, `ClipKey`), `schema.ts`, `VIEW_KEYS` (TS + Rust) | unit tests |
@@ -112,7 +127,7 @@ Phase 1 covered roadmap P0 (rig foundation) plus the core of P1 (component edito
 | All pages ported to components: Mapping (component picker + subtree filter), Art States, Art Library (usage / assign), Dashboard (part toggles), Hotkeys (component targets), Animation (cursor follow per part), Presets, Settings diagnostics | `src/panel/pages/*` | browser sweep, no JS errors |
 
 ## Deferred from the component editor (P1 remainder, not started)
-Stream-safe mode · context menus · simple/advanced toggle · pivot drag handle on canvas · multi-select · copy/paste between presets.
+~~Stream-safe mode~~ (done in Phase 7) · context menus · simple/advanced toggle · pivot drag handle on canvas · multi-select · copy/paste between presets.
 
 ## Not started (later phases, unchanged)
 Rig export extras (P7) · device abstraction (P8).
@@ -130,7 +145,7 @@ Rig export extras (P7) · device abstraction (P8).
 None found. All 30 pre-existing tests pass unchanged in meaning (engine tests were ported to component ids). The renderer comparison against the previous commit matched to the pixel, and hotkeys, overlay connection and live config work end to end.
 
 ## Testing status
-102 TypeScript tests (engine 19, rig 15, rig operations 7, views 7, poses 9, hands 19, devices 12, clips 14) · 19 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
+106 TypeScript tests (engine 19, rig 15, rig operations 7, views 7, poses 9, hands 19, devices 12, clips 14, rig health 4) · 19 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
 
 ## Known limitations (new this phase)
 Transforms compose without shear; attachment points carry position only (no rotation); art-less groups show their canvas box only when selected. Full list in docs/LIMITATIONS.md.

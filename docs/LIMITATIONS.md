@@ -7,6 +7,9 @@
 | Anti-cheat | Some anti-cheat systems block or flag global low-level hooks. | Not bypassable by design. |
 | Hotkeys | Global hotkeys are observed, not consumed, so the keys still reach the focused app. | Use combinations unused elsewhere (Ctrl+Shift+F-keys). Risky choices get warnings. |
 | Key capture | Some keys never reach the panel's key capture (Win+L, Ctrl+Alt+Del, sometimes PrintScreen). | Use the on-screen keyboard picker next to every key field. |
+| Own window focus | While a HandStage window has keyboard focus, its keyboard hook sees no keys, so global hotkeys and tracking pause (mouse is unaffected). | Click another window, or minimize HandStage to the tray, while streaming. |
+| Disconnect | If HandStage closes, the OBS overlay keeps the last rig at rest (held keys released) until it reconnects. | Automatic reconnect within a few seconds. |
+| Stream-safe mode | Locks editing in the panel only; hotkeys, tray and Dashboard live controls still change what is shown. | By design (D-012). |
 | Port change | Takes effect after restarting HandStage. | Shown in Settings. |
 | Code signing | Builds are unsigned, so SmartScreen warns, and Smart App Control blocks them. | Sign with your own certificate for distribution. |
 | GIF/WebP timing | Animated GIF/WebP use the browser's own timing; animation speed and "Play once" restarts don't affect them. | Use frame sequences or sprite sheets for full control. |

@@ -15,6 +15,7 @@ export const ACTIONS: { value: string; label: string; arg?: "preset" | "artSet" 
   { value: "toggleMouse", label: "Toggle mouse tracking" },
   { value: "toggleAnimations", label: "Toggle animations" },
   { value: "togglePrivacy", label: "Toggle privacy mode" },
+  { value: "toggleStreamSafe", label: "Toggle stream-safe mode" },
   { value: "nextPreset", label: "Next preset" },
   { value: "switchPreset", label: "Switch to preset…", arg: "preset" },
   { value: "nextView", label: "Next view" },

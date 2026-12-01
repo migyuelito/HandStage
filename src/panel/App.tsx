@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
   LayoutDashboard, MonitorPlay, Images, Workflow, Sparkles, Move, Layers, Keyboard, Radio, Settings as SettingsIcon,
-  OctagonX, Play, Shapes, Hand, Clapperboard, Eye, EyeOff, ShieldCheck,
+  OctagonX, Play, Shapes, Hand, Clapperboard, Lock, LockOpen, Eye, EyeOff, ShieldCheck,
 } from "lucide-react";
 import { startPanel, useStore, type Page } from "./store";
 import { api, errText } from "./api";
@@ -113,6 +113,10 @@ export default function App() {
             {preset.views.length > 1 && <span className="pill idle">View: <b>{preset.views.find((v) => v.id === preset.activeViewId)?.name}</b></span>}
           </div>
           <div className="top-actions">
+            <button className={`btn ${settings.streamSafe ? "primary" : "ghost"}`} onClick={() => action("toggleStreamSafe")}
+              title="Stream-safe mode locks rig and preset editing; live toggles, views, themes, presets, hotkeys and emergency stop keep working">
+              {settings.streamSafe ? <Lock size={16} /> : <LockOpen size={16} />} {settings.streamSafe ? "Stream-safe" : "Editing"}
+            </button>
             <button className="btn ghost" onClick={() => action("toggleOverlay")} title="Show / hide overlay in OBS">
               {settings.overlayVisible ? <Eye size={16} /> : <EyeOff size={16} />} {settings.overlayVisible ? "Overlay visible" : "Overlay hidden"}
             </button>

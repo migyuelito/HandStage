@@ -387,6 +387,7 @@ export interface Settings {
   overlayVisible: boolean;
   animationsEnabled: boolean;
   privacyMode: boolean;
+  streamSafe: boolean;
   excludedKeys: string[];
   excludedCombos: string[][];
   hotkeys: Hotkey[];

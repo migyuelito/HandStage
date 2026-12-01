@@ -54,9 +54,11 @@ pub fn run() {
             let overlay = MenuItem::with_id(app, "toggleOverlay", "Show / hide overlay", true, None::<&str>)?;
             let pause = MenuItem::with_id(app, "pauseTracking", "Pause / resume tracking", true, None::<&str>)?;
             let stop = MenuItem::with_id(app, "emergencyStop", "Emergency stop", true, None::<&str>)?;
+            let safe = MenuItem::with_id(app, "toggleStreamSafe", "Stream-safe mode on / off", true, None::<&str>)?;
+            let next_view = MenuItem::with_id(app, "nextView", "Next view", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit HandStage", true, None::<&str>)?;
             let sep = PredefinedMenuItem::separator(app)?;
-            let menu = Menu::with_items(app, &[&show, &overlay, &pause, &stop, &sep, &quit])?;
+            let menu = Menu::with_items(app, &[&show, &overlay, &pause, &stop, &next_view, &safe, &sep, &quit])?;
             let tray_state = state.clone();
             TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().cloned().expect("icon"))

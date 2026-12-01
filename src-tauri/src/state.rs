@@ -57,6 +57,8 @@ pub struct Settings {
     /// Privacy mode: key identities never leave the input engine; the overlay
     /// only receives anonymous "a key is pressed" pulses.
     pub privacy_mode: bool,
+    /// Stream-safe mode: the control panel blocks rig/preset editing; live controls keep working.
+    pub stream_safe: bool,
     pub excluded_keys: Vec<String>,
     /// While every key of one of these combos is held, keyboard output is muted.
     pub excluded_combos: Vec<Vec<String>>,
@@ -81,6 +83,7 @@ impl Default for Settings {
             overlay_visible: true,
             animations_enabled: true,
             privacy_mode: false,
+            stream_safe: false,
             excluded_keys: vec![],
             excluded_combos: vec![],
             hotkeys: vec![

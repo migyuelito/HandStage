@@ -35,6 +35,7 @@ pub fn perform(state: &Shared, action: &str, arg: Option<&str>) -> anyhow::Resul
             s.scroll_enabled = on;
         }
         "toggleAnimations" => flip(state, |s| &mut s.animations_enabled),
+        "toggleStreamSafe" => flip(state, |s| &mut s.stream_safe),
         "togglePrivacy" => {
             flip(state, |s| &mut s.privacy_mode);
             state.reset_inputs();

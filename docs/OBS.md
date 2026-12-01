@@ -17,7 +17,9 @@ HandStage hosts a transparent overlay page on your own PC (`http://127.0.0.1:479
 
 - **Live changes**: preset, art set, visibility, layout, and artwork changes appear immediately, with no refresh needed.
 - **Resizing**: the overlay keeps its aspect ratio and scales to fit the Browser Source size. Use the canvas size for pixel-perfect output.
-- **Reconnects**: if HandStage restarts, the overlay reconnects automatically within a few seconds.
+- **Reconnects**: if HandStage restarts, the overlay reconnects automatically within a few seconds. While disconnected it keeps showing the rig at rest: held keys are released so nothing stays "pressed" on stream.
+- **Stream-safe mode** (top bar, tray or hotkey) locks editing during a stream; hotkeys, views, presets and emergency stop still work.
+- **Tested with** OBS Studio 33.0.3 (Windows 11): transparency, live input, hide/show, preset and view switching, reconnect.
 - **Only the tracker** is rendered, never menus, settings, or the file browser.
 - **Hiding**: use the Dashboard toggle or Ctrl+Shift+F9, or the OBS eye icon.
 

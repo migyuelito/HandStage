@@ -25,6 +25,9 @@ if (!token) show("HandStage: this overlay URL is missing its token. Copy the ful
 
 const conn = new Connection(`ws://${server}/ws?role=overlay&token=${encodeURIComponent(token)}`, {
   onState: (s) => {
+    // Lost the app: drop every held state so nothing stays "pressed" on stream.
+    // The server resends the held keys when the connection comes back.
+    if (s === "closed" || s === "unauthorized") renderer.input({ type: "reset" });
     if (s === "open") show(debug ? "connected" : null);
     else if (s === "unauthorized") show("HandStage: invalid overlay token. Copy the URL again from the OBS Setup page.");
     else show(debug ? `HandStage: ${s}…` : null);

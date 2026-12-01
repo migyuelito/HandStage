@@ -5,10 +5,10 @@ import { api, errText, type DiagEntry, type Status } from "../api";
 import { Card, ConfirmButton, Field, KeyChip, KeyCapture, NumberInput, Toggle } from "../components/ui";
 import { useStore } from "../store";
 import { comboLabel } from "../../shared/keys";
-import { mappingProblems } from "../../shared/schema";
+import { repairRig, rigProblems } from "../../shared/rigHealth";
 
 export function SettingsPage() {
-  const { settings, patchSettings, toast, refresh, preset, library } = useStore();
+  const { settings, patchSettings, toast, refresh, preset, library, editPreset } = useStore();
   const [autostart, setAutostart] = useState(false);
   const [newExcl, setNewExcl] = useState<string[]>([]);
   const [newCombo, setNewCombo] = useState<string[]>([]);
@@ -22,8 +22,7 @@ export function SettingsPage() {
   }, []);
 
   if (!settings || !preset) return null;
-  const problems = preset.mappings.flatMap((m) => mappingProblems(m, preset, library).map((p) => `${m.name}: ${p}`));
-  const missingArt = preset.components.filter((c) => c.assetId && !library.assets.some((a) => a.id === c.assetId)).map((c) => `${c.name}: idle art missing`);
+  const problems = rigProblems(preset, library);
 
   return (
     <div>
@@ -38,6 +37,7 @@ export function SettingsPage() {
             <Toggle label="Mouse movement / position" checked={settings.mouseMoveEnabled} onChange={(v) => patchSettings({ mouseMoveEnabled: v })} />
             <Toggle label="Scroll wheel" checked={settings.scrollEnabled} onChange={(v) => patchSettings({ scrollEnabled: v })} />
             <Toggle label="Pause all tracking" checked={settings.trackingPaused} onChange={(v) => patchSettings({ trackingPaused: v })} />
+            <Toggle label="Stream-safe mode" hint="Locks rig and preset editing so nothing moves by accident on stream. Live toggles, views, themes, presets, hand overrides, hotkeys and emergency stop keep working." checked={!!settings.streamSafe} onChange={(v) => patchSettings({ streamSafe: v })} />
           </div>
         </Card>
 
@@ -129,9 +129,14 @@ export function SettingsPage() {
             </div>
           )}
           {diag?.status.hookError && <div className="banner bad small"><AlertTriangle size={14} /> {diag.status.hookError}</div>}
-          {[...problems, ...missingArt].length > 0 && (
-            <div className="banner warn small col"><b>Preset issues</b>{[...problems, ...missingArt].map((p, i) => <span key={i}>• {p}</span>)}</div>
-          )}
+          {problems.length > 0 ? (
+            <div className="banner warn small col">
+              <b>Rig health: {problems.length} issue(s) in the live view</b>
+              {problems.map((p, i) => <span key={i}>• {p}</span>)}
+              <button className="btn small mt" onClick={() => { let n = 0; editPreset((p) => { n = repairRig(p); }, { immediate: true }); window.setTimeout(() => toast(n ? `Repaired ${n} broken reference(s)` : "Nothing to repair (missing art must be re-imported)", n ? "success" : "info"), 50); }}>Repair broken references</button>
+              <span className="hint">Repair removes references to deleted parts, poses, animations, zones and anchors. Missing art is only reported.</span>
+            </div>
+          ) : <div className="banner info small">Rig health: no problems found in the live view.</div>}
           <div className="log">
             {diag?.log.slice().reverse().map((l, i) => (
               <div key={i} className={`log-line ${l.level}`}><span className="mono">{new Date(l.time * 1000).toLocaleTimeString()}</span><span className="lvl">{l.level}</span><span>{l.message}</span></div>

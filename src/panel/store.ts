@@ -46,6 +46,16 @@ interface State {
 }
 
 let saveTimer: number | undefined;
+let lastSafeToast = 0;
+/** Stream-safe mode blocks rig/preset edits from the panel (live controls go through Rust actions and keep working). */
+function blockedByStreamSafe(): boolean {
+  if (!useStore.getState().settings?.streamSafe) return false;
+  if (Date.now() - lastSafeToast > 3000) {
+    lastSafeToast = Date.now();
+    useStore.getState().toast("Stream-safe mode is on: editing is locked. Turn it off in the top bar to edit.", "info");
+  }
+  return true;
+}
 // Local edits newer than the last completed save must not be overwritten by
 // a refresh that carries an older copy of the preset.
 let localVersion = 0;
@@ -122,7 +132,7 @@ export const useStore = create<State>((set, get) => ({
 
   editPreset: (fn, opts) => {
     const cur = get().preset;
-    if (!cur) return;
+    if (!cur || blockedByStreamSafe()) return;
     const next = structuredClone(cur);
     fn(next);
     set({ preset: next });
@@ -166,6 +176,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   setPreset: (p) => {
+    if (blockedByStreamSafe()) return;
     set({ preset: p });
     const v = ++localVersion;
     clearTimeout(saveTimer);

@@ -80,7 +80,8 @@ Format: **Decision** · Reasoning · Alternatives · Consequences. Status: *Prop
 - **How:** `{t:"x", dev, id, ev, v:{…}}` + engine `InputState.devices`.
 - **Consequences:** old overlays ignore unknown messages (already true: `toInput` returns null).
 
-### D-012 · Stream-safe mode is a panel-side lock, not a server feature · *Proposed*
+### D-012 · Stream-safe mode is a panel-side lock, not a server feature · *Accepted, implemented (Phase 7)*
+- **Implementation notes:** `Settings.streamSafe` (Rust + TS). The panel store's `editPreset`/`setPreset` refuse while it is on and show a toast. Live controls go through Rust actions, so they keep working. Toggle: top bar, Settings, hotkey action `toggleStreamSafe`, tray.
 - **Why:** it protects against accidental edits in the UI; the overlay is already read-only.
 - **Consequences:** a setting + one context flag the editors check; live toggles stay enabled.
 

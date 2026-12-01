@@ -65,6 +65,8 @@ Hotkey, tray and panel actions. `toggleElement`, `toggleLayer` and `resetLayout`
 
 ## 2. Proposed architecture
 
+> **Status (Phase 7):** streaming polish: `Settings.streamSafe` panel lock (D-012), tray view/stream-safe items, overlay resets held state on disconnect, renderer clears motion on rig change and skips drawing while hidden, `src/shared/rigHealth.ts` (dangling-reference report + repair). Verified in real OBS 33.0.3.
+>
 > **Status (Phase 6):** clips (§2.6) are implemented: `src/shared/clips.ts` (sampling, editing, pose baking), engine playback with fades and add/override blending, renderer integration (motion, opacity, image keys), `hand` trigger, Animation Editor page.
 >
 > **Status (Phase 5):** device components (§2.5) are implemented: `Component.bind` (key / mouse button or any / wheel), `press` state (keep+move / swap / overlay, release frame, priority) turned into generated mappings (D-017); `label` (text or drawn keycap); keyboard and mouse generators in `src/shared/devices.ts`.

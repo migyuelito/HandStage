@@ -2,6 +2,8 @@
 
 Test date: 2026-11-30 · Windows 11 Pro (build 26300) · Intel i9-13900K · Node 26.13 · Rust 1.100 · Tauri 2.13
 
+> Later phases: see `HANDSTAGE_TEST_PLAN.md` (Phase 7 includes the real OBS Studio 33.0.3 verification).
+
 ## Summary
 
 | Area | Result | How it was verified |

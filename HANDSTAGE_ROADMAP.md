@@ -74,8 +74,9 @@ Already ✅: portable `.hspreset` with packed art, relative asset ids, import/du
 Generic `t:"x"` device channel, `InputState.devices`, `device` trigger type, `RawEvent::Device`, `InputBackend` trait, docs for the Raw Input HID digitizer / Wintab plan, and a "drawing mode" concept doc. **No tablet code.**
 *Acceptance:* a synthetic `x` event in a unit test drives a device-triggered mapping.
 
-### P9 · QA & release ⬜
+### P9 · QA & release 🟡 (Phase 7, 2026-11-30)
 Full test plan run, OBS verification (real OBS if available, otherwise Chromium), performance budget, docs, limitations, release build.
+*Done in Phase 7:* real OBS 33.0.3 verification (transparency, live input, hide/show, preset + view switching, reconnect), stream-safe mode, rig repair, disconnect reset, hidden-overlay render skip, desktop stress run. *Left:* installer rebuild and release sign-off.
 
 ---
 

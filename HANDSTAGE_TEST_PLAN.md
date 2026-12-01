@@ -142,6 +142,17 @@ Full run of all suites; e2e smoke; OBS check (real OBS if installed, otherwise C
 | UI (browser, dev shim) | new animation; part track added with a rest key; clicking the lane added a key at 500 ms; editing rotate 30 / move −20 showed in the preview frozen at the playhead (rotate 30°, y 380→360); playback from 0 measured 0→1→6→19→28→30° over 0.5 s then held; "Assign to input…" opened Input Mapping with the animation target |
 | Not verified | desktop run with real hooks and release rebuild (your release build was running for your testing) |
 
+## Phase 7 results (2026-11-30)
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | **106/106 pass** (+4 rig health: finds every dangling reference; repair is exact (10 fixes), leaves a clean rig and is idempotent; the engine survives a broken rig; reset clears keys, buttons, toggles, one-shots, clips and hand overrides) |
+| `cargo test --lib` | **19/19 pass** |
+| `tsc`, frontend + release build | pass |
+| Desktop, real hooks (release build, window hidden, input injected with `keybd_event`/`mouse_event`, WebSocket client as observer) | 60 random overlapping key/mouse/wheel events processed with no errors; emergency stop with Shift held → `reset` + paused, resume → unpaused; preset switch with Shift held → `reset` + new rig; view switch top → front (4 parts) → top (10 parts); final held set empty (no stuck keys); stream-safe hotkey flipped the saved setting false → true → false |
+| **Real OBS** (OBS Studio 33.0.3, obs-websocket 5.7.6; Browser Source 1000×560 over a magenta colour source in a temporary scene collection, frames taken with `GetSourceScreenshot`) | overlay renders with a **transparent background** (magenta visible around the art); holding Shift moved the left paw live; Ctrl+Shift+F9 hid it (only magenta) and showed it again, no refresh; Ctrl+Shift+F8 + F6 switched to a 2-part front view, where Shift swapped the paw art and moved it up; switching back restored the full rig; killing HandStage with Shift held → paw returned home, last rig kept on screen; relaunch → reconnected and input worked again. Test collection removed and OBS WebSocket settings restored afterwards |
+| Not verified | performance inside OBS (frame time not measured there); multi-monitor/high-DPI OBS canvases; installer rebuild |
+
 ## Acceptance criteria per phase
 
 Defined in `HANDSTAGE_ROADMAP.md`; a phase is done only when its listed tests exist and pass, and the previous suites stay green.
