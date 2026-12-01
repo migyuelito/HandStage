@@ -35,6 +35,10 @@ interface State {
   patchSettings: (patch: Partial<Settings>) => Promise<void>;
   /** Mutates a copy of the active preset, updates UI immediately, saves debounced. */
   editPreset: (fn: (p: Preset) => void, opts?: { immediate?: boolean }) => void;
+  /** Saves any debounced preset edit right now. */
+  flushSave: () => Promise<void>;
+  /** Makes another view of the active preset live (panel, OBS, everywhere). */
+  switchView: (viewId: string) => Promise<void>;
   /** Replaces the active preset (undo/redo, advanced editor). */
   setPreset: (p: Preset) => void;
   saveLibrary: (lib: Library) => Promise<void>;
@@ -139,6 +143,26 @@ export const useStore = create<State>((set, get) => ({
     };
     if (opts?.immediate) doSave();
     else saveTimer = window.setTimeout(doSave, 180);
+  },
+
+  flushSave: async () => {
+    const p = get().preset;
+    if (!p || !hasUnsaved()) return;
+    clearTimeout(saveTimer);
+    const v = localVersion;
+    try {
+      await api.savePreset(p);
+    } catch (e) {
+      get().toast(`Save failed: ${errText(e)}`, "error");
+    } finally {
+      savedVersion = Math.max(savedVersion, v);
+    }
+  },
+
+  switchView: async (viewId) => {
+    // Save pending edits first so the Rust-side swap starts from the latest rig.
+    await get().flushSave();
+    await get().action("switchView", viewId);
   },
 
   setPreset: (p) => {

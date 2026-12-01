@@ -1,9 +1,27 @@
 # HandStage — Progress
 
-Last updated: 2026-11-30 · **Phase 1 (Component and Rig Foundation): complete, awaiting review.**
-Phase 1 covers roadmap P0 (rig foundation) plus the core of P1 (component editor). The P1 remainder is listed under "Deferred".
+Last updated: 2026-11-30 · **Phase 2 (Multi-view rigs): complete, awaiting review.** Phase 1 approved and committed (`97c7347`).
 
-## Phase 1 — completed ✅
+## Phase 2 — completed ✅
+| Item | Where | Verified by |
+|---|---|---|
+| View model: independent rigs per preset (own components, mappings, canvas), kinds top / front / custom (labels only, no derived art) | `src/shared/types.ts` (`View`, `VIEW_KEYS`), `schema.ts` (`normalizeView`) | `views.test.ts` |
+| Storage rule (D-015): live rig at the top level, inactive rigs in `views[]`; old presets get one default view automatically | `schema.ts`, `src-tauri/src/actions.rs` (`switch_view`) | TS + Rust tests |
+| Create / duplicate (deep copy, ids kept) / rename / set kind / delete inactive views | `src/shared/views.ts`, `src/panel/components/ViewManager.tsx` | `views.test.ts`, browser UI test |
+| Live switching: `switchView` / `nextView` actions (hotkeys, Dashboard, Rig Editor), no OBS refresh, held keys carry over, privacy filter follows the live view | `actions.rs`, `store.ts` (`switchView`, `flushSave`) | Rust tests, desktop e2e |
+| View transitions: instant cut or cross-fade (configurable ms) | `renderer.ts` (`crossFade`) | desktop e2e (ghost appears and is removed) |
+| UI: View Manager card in the Rig Editor, view switcher on the Dashboard, "View:" pill in the top bar, hotkey actions; undo history resets per view | `ViewManager.tsx`, `Layout.tsx`, `Dashboard.tsx`, `App.tsx`, `Hotkeys.tsx` | browser UI test |
+| Sample preset declares its view ("Top-down") and uses a cross-fade | `sample.rs` | Rust tests |
+| Overlay `?debug` exposes the live renderer for tests | `src/overlay/main.ts` | used by e2e |
+
+**Phase 2 known issues:** editors edit the live view only; tray menu has no view switcher; switching from the panel button inside the native window was not driven directly (it calls the same Rust action the hotkey test exercised). No regressions found: all earlier tests pass.
+
+---
+
+## Phase 1 (approved)
+Phase 1 covered roadmap P0 (rig foundation) plus the core of P1 (component editor). The P1 remainder is listed under "Deferred".
+
+### Phase 1 — completed ✅
 | Item | Where | Verified by |
 |---|---|---|
 | Component data model (any depth, any number of parts, typed, free-form type label) | `src/shared/types.ts` (`Component`) | schema + rig tests |
@@ -26,7 +44,7 @@ Phase 1 covers roadmap P0 (rig foundation) plus the core of P1 (component editor
 Stream-safe mode · context menus · simple/advanced toggle · pivot drag handle on canvas · multi-select · copy/paste between presets.
 
 ## Not started (later phases, unchanged)
-Views (P2) · poses & fingers (P3) · zones, routing, hand state machines (P4) · key/mouse-button components (P5) · keyframe animation editor (P6) · rig export extras (P7) · device abstraction (P8).
+Poses & fingers (P3) · zones, routing, hand state machines (P4) · key/mouse-button components (P5) · keyframe animation editor (P6) · rig export extras (P7) · device abstraction (P8).
 
 ## Bugs / issues
 | # | Severity | Status | Issue |
@@ -41,7 +59,7 @@ Views (P2) · poses & fingers (P3) · zones, routing, hand state machines (P4) �
 None found. All 30 pre-existing tests pass unchanged in meaning (engine tests were ported to component ids). The renderer comparison against the previous commit matched to the pixel, and hotkeys, overlay connection and live config work end to end.
 
 ## Testing status
-41 TypeScript tests (engine 19, rig 15, rig operations 7) · 13 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
+48 TypeScript tests (engine 19, rig 15, rig operations 7, views 7) · 17 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
 
 ## Known limitations (new this phase)
 Transforms compose without shear; attachment points carry position only (no rotation); art-less groups show their canvas box only when selected. Full list in docs/LIMITATIONS.md.

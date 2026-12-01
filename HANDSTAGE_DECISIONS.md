@@ -45,7 +45,13 @@ Format: **Decision** · Reasoning · Alternatives · Consequences. Status: *Prop
 - **Alternatives:** implement routing as high-priority mappings with offsets (no memory of where the hand is, no interruption handling).
 - **Consequences:** `Engine` gains a `hands` module and `busy()` accounts for tweens. Every reset path calls `hands.recover()`.
 
-### D-009 · Views are separate rigs inside one preset · *Proposed*
+### D-015 · The active view's rig stays at the preset top level · *Accepted, implemented (Phase 2)*
+- **Decision:** the live view's `components`, `mappings` and `canvas` stay at the top level of the preset; inactive views store theirs inside their `views[]` entry. Switching (Rust `switch_view`) swaps the two, so each rig exists exactly once on disk.
+- **Why:** the engine, renderer, every editor, the Rust privacy filter and the actions keep working unchanged; the privacy filter automatically identifies only the live view's keys.
+- **Alternatives:** (a) `views[i].components` for all views with an active pointer (every reader would change: dozens of call sites in TS and Rust); (b) in-memory projection with shared references (clever, fragile on save).
+- **Consequences:** `VIEW_KEYS` (TS) and `VIEW_KEYS` (Rust) must list the same keys; future per-view data (poses, hands, anchors) is added to both lists. Editors edit the live view only.
+
+### D-009 · Views are separate rigs inside one preset · *Accepted, implemented (Phase 2)*
 - **Why:** the spec requires different art, structure, mappings and routing per view, switchable live.
 - **Alternatives:** views as separate presets (switching would reset themes/held state and duplicate groups/themes; rejected).
 - **Consequences:** `views[]` holds components, mappings, poses, hands and anchors. Groups/zones, themes, mouse calibration and hotkeys stay preset-wide. Per-view canvas size, so the OBS source size can differ per view (documented).

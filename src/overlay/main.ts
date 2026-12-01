@@ -14,6 +14,7 @@ const debug = params.has("debug");
 const root = document.getElementById("root")!;
 const status = document.getElementById("status")!;
 const renderer = new Renderer(root, { artBase });
+if (debug) (window as any).__hs = renderer; // ?debug only: lets tests inspect the live renderer
 
 function show(msg: string | null) {
   status.textContent = msg ?? "";

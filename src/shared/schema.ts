@@ -2,7 +2,7 @@
 // through these so missing or wrong-typed fields never crash the renderer.
 
 import type {
-  ArtSet, Asset, Component, KeyGroup, Library, Mapping, MouseConfig, Preset, Trigger,
+  ArtSet, Asset, Component, KeyGroup, Library, Mapping, MouseConfig, Preset, Trigger, View,
 } from "./types";
 import { repairParents } from "./rig";
 
@@ -184,11 +184,20 @@ export function normalizePreset(p: any): Preset {
   let artSets = arr(o.artSets).map(normalizeArtSet);
   if (!artSets.length) artSets = [{ id: "default", name: "Default", swaps: {} }];
   const active = str(o.activeArtSetId);
+  const canvas = normalizeCanvas(c);
+  // Views: the active view's rig is the top level; others are stored in their entry.
+  let views = arr(o.views).map(obj).filter((v) => str(v.id));
+  if (!views.length) views = [{ id: "main", name: "Main", kind: "top" }];
+  const activeViewId = views.some((v) => v.id === str(o.activeViewId)) ? str(o.activeViewId) : str(views[0].id);
+  const vt = obj(o.viewTransition);
   return {
     id: str(o.id) || uid(),
     name: str(o.name, "Preset"),
     schemaVersion: 2,
-    canvas: { width: num(c.width, 1280, 64, 7680), height: num(c.height, 720, 64, 4320) },
+    views: views.map((v) => normalizeView(v, v.id === activeViewId, canvas)),
+    activeViewId,
+    viewTransition: { type: vt.type === "fade" ? "fade" : "cut", ms: num(vt.ms, 250, 0, 5000) },
+    canvas,
     artSets,
     activeArtSetId: artSets.some((a) => a.id === active) ? active : artSets[0].id,
     components: normalizeComponents(o.components),
@@ -196,6 +205,23 @@ export function normalizePreset(p: any): Preset {
     mappings: arr(o.mappings).map(normalizeMapping),
     animation: { speed: num(obj(o.animation).speed, 1, 0.1, 5) },
     mouse: normalizeMouse(o.mouse),
+  };
+}
+
+function normalizeCanvas(c: unknown) {
+  const o = obj(c);
+  return { width: num(o.width, 1280, 64, 7680), height: num(o.height, 720, 64, 4320) };
+}
+
+export function normalizeView(v: any, isActive: boolean, fallbackCanvas = { width: 1280, height: 720 }): View {
+  const o = obj(v);
+  const base: View = { id: str(o.id) || uid(), name: str(o.name, "View"), kind: ["top", "front", "custom"].includes(o.kind) ? o.kind : "custom" };
+  if (isActive) return base; // its rig is the preset top level
+  return {
+    ...base,
+    canvas: o.canvas ? normalizeCanvas(o.canvas) : { ...fallbackCanvas },
+    components: normalizeComponents(o.components),
+    mappings: arr(o.mappings).map(normalizeMapping),
   };
 }
 

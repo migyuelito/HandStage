@@ -106,6 +106,7 @@ export default function App() {
             </span>
             {settings.privacyMode && <span className="pill accent"><ShieldCheck size={13} /> Privacy mode</span>}
             <span className="pill idle">Preset: <b>{preset.name}</b></span>
+            {preset.views.length > 1 && <span className="pill idle">View: <b>{preset.views.find((v) => v.id === preset.activeViewId)?.name}</b></span>}
           </div>
           <div className="top-actions">
             <button className="btn ghost" onClick={() => action("toggleOverlay")} title="Show / hide overlay in OBS">

@@ -75,4 +75,17 @@ Full run of all suites; e2e smoke; OBS check (real OBS if installed, otherwise C
 | Desktop app e2e (hotkeys injected while another app was focused) | legacy `toggleLayer` on the v1 preset hid/restored the paw; next-preset switched live to a v2 preset; `toggleElement` on v2 hid the right-paw tree while the **mouse stayed visible**; the overlay served by the real server reflected each change live, with no refresh |
 | Not verified | native file dialogs, tray menu, installing the new installer (your installed copy is still the previous version) |
 
+## Phase 2 results (2026-11-30)
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | **48/48 pass** (+7 views: default view for old presets, empty independent new views, deep duplicate leaves the original unchanged, can't delete the active/last view, stored views survive save→load, invalid active id falls back, held input carries into the new view's mappings) |
+| `cargo test --lib` | **17/17 pass** (+4: switch swaps rigs and back is identity, unknown/active targets change nothing, never-used view gets an empty rig with the same canvas, privacy filter identifies only the live view's keys) |
+| `tsc`, release build + installers | pass |
+| Desktop e2e (dev build, test preset with Top-down + Front views, hotkeys injected while another app was focused) | holding Shift, Ctrl+Shift+F6 (Next view) switched to **Front** live: the server kept Shift held (no reset), the overlay showed only the front rig with the front view's Shift pose active, and a cross-fade ghost appeared and was removed within 1 s; Ctrl+Shift+F7 (Switch to view: top) switched back; Ctrl was anonymous in the front view (not mapped there), confirming per-view privacy |
+| View Manager UI (browser, dev shim) | chips show kind, part count and live state; Duplicate copies 10 parts; New view is empty; Delete (confirm) removes an inactive view; the live view has no delete; top bar pill, Dashboard switcher and hotkey actions present |
+| Not verified | switching from the panel button inside the native window (it calls the same Rust action the hotkey test exercised), tray menu |
+
+## Acceptance criteria per phase
+
 Defined in `HANDSTAGE_ROADMAP.md`; a phase is done only when its listed tests exist and pass, and the previous suites stay green.

@@ -63,7 +63,17 @@ Select a frame-sequence asset in the Art Library to play and scrub it, reorder f
 
 **Presets → Themes** creates themes like *Day / Night / Winter*. For each image used in the preset, choose a replacement. Mappings stay the same, and HandStage swaps images on the fly. Switch with a Dashboard button or the **Next art set** hotkey. A mapping can also be limited to one theme. Themes live inside the preset, so exporting a preset exports its themes and (with **Include artwork**) all their images.
 
-## 7. Sharing
+## 7. Views (top-down, front-facing, custom)
+
+A preset can hold several **views**. Each one is a separate rig: its own parts, artwork, positions, mappings and canvas size. HandStage never flips or re-uses one view's art to make another.
+
+- **Rig Editor → Views** shows every view. **New view** starts an empty rig; **Duplicate** copies the live view as a starting point to re-draw for another angle.
+- Editors (Rig Editor, Input Mapping, Art States) always edit the **live** view. Click a view to make it live, then edit it.
+- Switch live from the Dashboard, the view chips, or a hotkey (**Next view** / **Switch to view…**). Choose an instant cut or a cross-fade. Keys you're holding keep working in the new view.
+- Themes, key groups, mouse calibration and hotkeys are shared by all views of a preset.
+- Each view can have its own canvas size; set your OBS source to the largest one, or keep the views the same size.
+
+## 8. Sharing
 
 **Presets → Export** creates a `.hspreset` file. With **Include artwork** on, every image the preset uses is packed inside. Anyone can import it via **Presets → Import**, or by dragging the file onto the window.
 

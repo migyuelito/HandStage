@@ -82,6 +82,24 @@ pub fn perform(state: &Shared, action: &str, arg: Option<&str>) -> anyhow::Resul
             let id = a.rsplit('/').next().unwrap_or(a).to_string();
             edit_preset(state, |p| toggle_visible(p, &id))?;
         }
+        "nextView" | "switchView" => {
+            settings_changed = false;
+            let target = {
+                let p = state.preset.read();
+                let ids: Vec<String> = p["views"].as_array().into_iter().flatten().filter_map(|v| v["id"].as_str().map(String::from)).collect();
+                if action == "switchView" {
+                    arg.map(String::from).ok_or_else(|| anyhow::anyhow!("No view chosen"))?
+                } else {
+                    let cur = p["activeViewId"].as_str().unwrap_or("");
+                    match ids.iter().position(|v| v == cur) {
+                        Some(i) if !ids.is_empty() => ids[(i + 1) % ids.len()].clone(),
+                        _ => return Ok(()),
+                    }
+                }
+            };
+            // No reset: held keys carry over so the new view shows them at once.
+            edit_preset(state, |p| { switch_view(p, &target); })?;
+        }
         "trigger" => {
             let id = arg.ok_or_else(|| anyhow::anyhow!("No animation chosen"))?;
             state.broadcast_raw(&serde_json::json!({ "t": "trigger", "id": id }).to_string());
@@ -109,6 +127,48 @@ fn flip(state: &Shared, f: impl FnOnce(&mut crate::state::Settings) -> &mut bool
     let mut s = state.settings.write();
     let b = f(&mut s);
     *b = !*b;
+}
+
+/// Keys of a preset that belong to a view's rig. Must match `VIEW_KEYS` in src/shared/types.ts.
+const VIEW_KEYS: [&str; 3] = ["components", "mappings", "canvas"];
+
+/// Makes `target` the active view: the current top-level rig is stored in the
+/// current view's entry and the target's stored rig moves to the top level.
+/// Returns false (and changes nothing) if the view doesn't exist or is active.
+pub fn switch_view(p: &mut Value, target: &str) -> bool {
+    let cur = p["activeViewId"].as_str().unwrap_or("").to_string();
+    let Some(views) = p["views"].as_array() else { return false };
+    if cur == target || !views.iter().any(|v| v["id"] == target) || !views.iter().any(|v| v["id"] == cur.as_str()) {
+        return false;
+    }
+    let cur_canvas = p["canvas"].clone();
+    let stash: Vec<(&str, Value)> = VIEW_KEYS.iter().map(|k| (*k, p[*k].take())).collect();
+    let views = p["views"].as_array_mut().unwrap();
+    let mut incoming = vec![];
+    for v in views.iter_mut() {
+        if v["id"] == target {
+            for k in VIEW_KEYS {
+                incoming.push((k, v.as_object_mut().and_then(|o| o.remove(k)).unwrap_or(Value::Null)));
+            }
+        }
+    }
+    for v in views.iter_mut() {
+        if v["id"] == cur.as_str() {
+            for (k, val) in &stash {
+                v[*k] = val.clone();
+            }
+        }
+    }
+    for (k, val) in incoming {
+        // A never-used view has no stored rig yet: empty parts, same canvas size.
+        p[k] = match (k, val) {
+            (_, v) if !v.is_null() => v,
+            ("canvas", _) => cur_canvas.clone(),
+            _ => Value::Array(vec![]),
+        };
+    }
+    p["activeViewId"] = Value::String(target.to_string());
+    true
 }
 
 /// Flips `visible` on the component (v2) or element/layer (v1) with this id.
@@ -154,6 +214,53 @@ mod tests {
         let mut v1 = json!({ "elements": [{ "id": "el", "layers": [{ "id": "ly", "visible": true }] }] });
         toggle_visible(&mut v1, "ly");
         assert_eq!(v1["elements"][0]["layers"][0]["visible"], false);
+    }
+
+    fn two_views() -> Value {
+        json!({
+            "activeViewId": "top",
+            "views": [{ "id": "top", "name": "Top", "kind": "top" },
+                      { "id": "front", "name": "Front", "kind": "front", "canvas": { "width": 1920, "height": 1080 },
+                        "components": [{ "id": "f-hand" }], "mappings": [{ "id": "fm", "trigger": { "type": "key", "key": "KeyF" } }] }],
+            "canvas": { "width": 1000, "height": 560 },
+            "components": [{ "id": "t-hand" }],
+            "mappings": [{ "id": "tm", "trigger": { "type": "key", "key": "KeyT" } }],
+        })
+    }
+
+    #[test]
+    fn switch_view_swaps_rigs_and_back_is_identity() {
+        let original = two_views();
+        let mut p = original.clone();
+        assert!(switch_view(&mut p, "front"));
+        assert_eq!(p["activeViewId"], "front");
+        assert_eq!(p["components"][0]["id"], "f-hand");
+        assert_eq!(p["canvas"]["width"], 1920);
+        assert!(p["views"][1].get("components").is_none(), "active view keeps no stored copy");
+        assert_eq!(p["views"][0]["components"][0]["id"], "t-hand");
+        assert!(switch_view(&mut p, "top"));
+        // round trip: same rig data back on top, front stored again
+        assert_eq!(p["components"], original["components"]);
+        assert_eq!(p["mappings"], original["mappings"]);
+        assert_eq!(p["canvas"], original["canvas"]);
+        assert_eq!(p["views"][1]["components"][0]["id"], "f-hand");
+    }
+
+    #[test]
+    fn switch_view_rejects_unknown_or_active_targets() {
+        let mut p = two_views();
+        assert!(!switch_view(&mut p, "nope"));
+        assert!(!switch_view(&mut p, "top"));
+        assert_eq!(p, two_views());
+    }
+
+    #[test]
+    fn empty_view_gets_empty_rig_and_keeps_canvas() {
+        let mut p = two_views();
+        p["views"].as_array_mut().unwrap().push(json!({ "id": "new", "name": "New", "kind": "custom" }));
+        assert!(switch_view(&mut p, "new"));
+        assert_eq!(p["components"], json!([]));
+        assert_eq!(p["canvas"]["width"], 1000);
     }
 
     #[test]

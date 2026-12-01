@@ -194,6 +194,7 @@ export class Renderer {
   private resizeObs: ResizeObserver;
   private lastFrame = performance.now();
   private structureKey = "";
+  private viewKey = "";
   /** Called after each processed frame. */
   onFrame?: () => void;
 
@@ -215,6 +216,12 @@ export class Renderer {
     if (screen) this.screen = screen;
     this.assets = new Map(library.assets.map((a) => [a.id, a]));
     this.missing.clear();
+    const viewKey = `${preset.id}/${preset.activeViewId}`;
+    const viewChanged = this.viewKey !== "" && viewKey !== this.viewKey && this.engine.preset?.id === preset.id;
+    if (viewChanged && preset.viewTransition.type === "fade" && preset.viewTransition.ms > 0 && this.live.animationsEnabled) {
+      this.crossFade(preset.viewTransition.ms);
+    }
+    this.viewKey = viewKey;
     this.engine.setPreset(preset, library);
     this.rig = indexRig(preset.components);
     // Sprites are only rebuilt when components are added/removed or assets
@@ -229,6 +236,22 @@ export class Renderer {
     this.stage.style.display = this.live.overlayVisible ? "" : "none";
     this.fit();
     this.render();
+  }
+
+  /** Fades a frozen copy of the outgoing view out while the new view fades in. */
+  private crossFade(ms: number) {
+    const ghost = this.stage.cloneNode(true) as HTMLDivElement;
+    ghost.classList.add("hs-ghost");
+    this.root.appendChild(ghost);
+    this.stage.style.opacity = "0";
+    const go = () => {
+      ghost.style.transition = this.stage.style.transition = `opacity ${ms}ms ease-in-out`;
+      ghost.style.opacity = "0";
+      this.stage.style.opacity = "1";
+    };
+    requestAnimationFrame(() => requestAnimationFrame(go));
+    // timers, not transitionend: cleanup must happen even if frames are paused
+    window.setTimeout(() => { ghost.remove(); this.stage.style.opacity = "1"; this.stage.style.transition = ""; }, ms + 60);
   }
 
   private build(components: Component[]) {
@@ -406,6 +429,7 @@ export class Renderer {
 /** Base CSS for the renderer (injected once). */
 export const RENDERER_CSS = `
 .hs-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; pointer-events: none; }
+.hs-ghost { z-index: 1; }
 .hs-sprite { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; user-select: none; image-rendering: auto; will-change: transform; }
 .hs-missing { width: 120px; height: 120px; border: 3px dashed #ff5c7a; color: #ff5c7a; background: rgba(255,92,122,.08);
   display: flex; align-items: center; justify-content: center; text-align: center; font: 600 13px system-ui; border-radius: 10px; }

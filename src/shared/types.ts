@@ -133,14 +133,45 @@ export interface MouseConfig {
   bounds: { auto: boolean; x: number; y: number; w: number; h: number };
 }
 
+export type ViewKind = "top" | "front" | "custom";
+
+/**
+ * A view is an independent rig (its own components, mappings and canvas).
+ * The ACTIVE view's rig lives at the top level of the preset (components,
+ * mappings, canvas); every other view keeps its rig inside its entry here.
+ * Switching view swaps the two, so each rig exists exactly once.
+ */
+export interface View {
+  id: string;
+  name: string;
+  /** Label only; views never derive art from one another. */
+  kind: ViewKind;
+  /** Stored rig of an inactive view (absent on the active view). */
+  canvas?: { width: number; height: number };
+  components?: Component[];
+  mappings?: Mapping[];
+}
+
+export interface ViewTransition {
+  type: "cut" | "fade";
+  ms: number;
+}
+
+/** Preset keys that belong to a view's rig (swapped on view change). */
+export const VIEW_KEYS = ["components", "mappings", "canvas"] as const;
+
 export interface Preset {
   id: string;
   name: string;
   schemaVersion: number;
+  views: View[];
+  activeViewId: string;
+  viewTransition: ViewTransition;
+  /** Canvas of the active view. */
   canvas: { width: number; height: number };
   artSets: ArtSet[];
   activeArtSetId: string;
-  /** Flat list of every rig component (tree via parentId). */
+  /** Components of the active view (flat list, tree via parentId). */
   components: Component[];
   groups: KeyGroup[];
   mappings: Mapping[];

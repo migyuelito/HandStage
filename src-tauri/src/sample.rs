@@ -127,6 +127,9 @@ pub fn sample_preset() -> Value {
             } }
         ],
         "activeArtSetId": "day",
+        "views": [{ "id": "top", "name": "Top-down", "kind": "top" }],
+        "activeViewId": "top",
+        "viewTransition": { "type": "fade", "ms": 250 },
         // The mouse and the right paw are separate trees, so the paw can later
         // leave the mouse (device routing) while the mouse stays put.
         "components": [

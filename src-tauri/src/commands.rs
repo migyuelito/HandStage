@@ -855,4 +855,20 @@ mod integration {
         assert!(!files_exist(dir, "sample-keyboard", &json!(["../../settings.json"])));
         assert!(!files_exist(dir, "../x", &json!(["image.svg"])));
     }
+    #[test]
+    fn privacy_filter_follows_the_active_view() {
+        let st = AppState::load(tmp("views"));
+        *st.preset.write() = json!({
+            "activeViewId": "top", "groups": [],
+            "views": [{ "id": "top" }, { "id": "front", "components": [], "mappings": [{ "trigger": { "type": "key", "key": "KeyF" } }] }],
+            "components": [], "mappings": [{ "trigger": { "type": "key", "key": "KeyT" } }],
+        });
+        st.rebuild_filter();
+        assert!(st.filter.read().relevant.contains("KeyT"));
+        assert!(!st.filter.read().relevant.contains("KeyF"), "inactive view keys stay anonymous");
+        assert!(crate::actions::switch_view(&mut st.preset.write(), "front"));
+        st.rebuild_filter();
+        assert!(st.filter.read().relevant.contains("KeyF"));
+        assert!(!st.filter.read().relevant.contains("KeyT"));
+    }
 }

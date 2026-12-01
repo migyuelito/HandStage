@@ -46,7 +46,7 @@ P9 QA, OBS verification, performance pass, docs
 Component tree (add/remove/rename/duplicate/group/ungroup/reparent by drag/reorder/lock/hide), property panel (x, y, rotation, scaleX/Y, opacity, pivot, anchor, z, blend, inherit flags, attach point, type, custom props), canvas drag/scale/rotate/pivot handles, snapping & align, undo/redo, rig lock, **stream-safe mode**, context menus, simple/advanced toggle.
 *Acceptance:* every operation is undoable; reparent keeps world position; locked parts can't be dragged; stream-safe disables editing but not live toggles.
 
-### P2 · Views ⬜
+### P2 · Views ✅ (Phase 2, 2026-11-30)
 View manager (create, rename, duplicate, delete custom, set kinds), per-view canvas/components/mappings/poses/hands, `switchView`/`nextView` actions + hotkeys + tray, cut/fade transition, held input survives switches.
 *Acceptance:* switching views in OBS needs no refresh; a view duplicated then edited does not alter the original.
 

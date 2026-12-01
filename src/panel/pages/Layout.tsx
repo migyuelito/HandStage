@@ -14,6 +14,7 @@ import type { Component, Preset } from "../../shared/types";
 import { AssetPicker } from "../components/AssetPicker";
 import { Card, ConfirmButton, Empty, Field, NumberInput, Toggle } from "../components/ui";
 import { Preview } from "../components/Preview";
+import { ViewManager } from "../components/ViewManager";
 import { useStore } from "../store";
 
 const CANVAS_PRESETS = [[1920, 1080], [1280, 720], [1000, 560], [800, 450], [1080, 1080], [1080, 1920]];
@@ -66,6 +67,10 @@ export function LayoutEditor() {
     setPreset(next);
     force((x) => x + 1);
   }, [setPreset]);
+
+  // Undo snapshots belong to one view; a view switch starts a fresh history.
+  const viewId = preset?.activeViewId;
+  useEffect(() => { past.current = []; future.current = []; setSelId(null); force((x) => x + 1); }, [viewId]);
 
   const idx = useMemo(() => indexRig(preset?.components ?? []), [preset]);
   const worlds = useMemo(() => computeWorlds(idx), [idx]);
@@ -173,6 +178,8 @@ export function LayoutEditor() {
           <button className="btn small" title="Remember the current pose as home (used by Reset layout and its hotkey)" onClick={() => commit((p) => p.components.forEach((c) => { c.home = { x: c.x, y: c.y, rotation: c.rotation, scaleX: c.scaleX, scaleY: c.scaleY }; }))}>Save as home</button>
         </div>
       </div>
+
+      <ViewManager />
 
       <div className="rig-layout">
         <Card title="Components" className="rig-tree-card" actions={<>

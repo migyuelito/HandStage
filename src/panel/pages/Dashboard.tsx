@@ -2,6 +2,7 @@ import { Keyboard, Mouse, Radio, Layers, Palette, Eye, OctagonX, Play, Zap, Rota
 import { api } from "../api";
 import { Card, Toggle } from "../components/ui";
 import { Preview } from "../components/Preview";
+import { ViewSwitcher } from "../components/ViewManager";
 import { useStore } from "../store";
 
 export function Dashboard() {
@@ -91,6 +92,9 @@ export function Dashboard() {
             >
               {presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
+          </Card>
+          <Card title="View">
+            <ViewSwitcher />
           </Card>
           <Card title="Theme">
             <div className="chip-toggles">

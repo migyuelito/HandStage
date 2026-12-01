@@ -403,3 +403,11 @@ details code { background: var(--bg2); padding: 1px 5px; border-radius: 5px; col
 .pivot-dot { background: #fff; border: 2px solid var(--accent); }
 .attach-dot { background: var(--ok); border: 2px solid #0b3; }
 @media (max-width: 1400px) { .rig-layout { grid-template-columns: 260px minmax(0, 1fr); } .rig-layout > .side { grid-column: 1 / -1; } .rig-tree-card { position: static; } }
+
+/* ---------- views ---------- */
+.view-manager { margin-bottom: 16px; }
+.view-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.view-chip { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 14px; border-radius: 11px; border: 1px solid var(--line); background: var(--bg2); min-width: 150px; text-align: left; }
+.view-chip:hover { border-color: #4a4466; }
+.view-chip.on { border-color: var(--accent); background: var(--accent-bg); }
+.view-name { min-width: 200px; font-weight: 600; }
