@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X, Keyboard as KeyboardIcon } from "lucide-react";
 import { comboLabel, keyLabel, normalizeModifier, sortHotkey } from "../../shared/keys";
 import { api } from "../api";
@@ -86,7 +87,8 @@ export function Modal({ title, onClose, children, wide, footer }: { title: React
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [onClose]);
-  return (
+  // portal: a page column with its own stacking context (the Rig Editor canvas) can no longer draw over the dialog
+  return createPortal(
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${wide ? "wide" : ""}`}>
         <header className="modal-head">
@@ -96,7 +98,8 @@ export function Modal({ title, onClose, children, wide, footer }: { title: React
         <div className="modal-body">{children}</div>
         {footer && <footer className="modal-foot">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

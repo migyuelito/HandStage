@@ -20,7 +20,7 @@ P0 Rig foundation (schema v2, migration, matrices, flat renderer, index)
  └─▶ P4 Zones + hand routing + state machines + mouse↔keyboard transition
         (needs P1 for hand/mouse as separate components, P0 privacy hook)
 P7 Presets/export for rigs (mostly free after P0–P4; zone import/export)
-P8 Input abstraction for future devices (protocol + RawEvent + docs; no tablet code)
+P8 Drawing and tablet input (Raw Input digitizer, pen triggers, drawing rigs)
 P9 QA, OBS verification, performance pass, docs
 ```
 **Why P0 first:** every later feature addresses *components*. Building views, poses or routing on Element/Layer and migrating later would mean writing every editor twice.
@@ -70,9 +70,9 @@ Keyframe clips (tracks per component property, easing per key, loop/one-shot, pr
 Already ✅: portable `.hspreset` with packed art, relative asset ids, import/duplicate/rename/delete/switch live. Add: views, poses, zones, hands and clips covered by referenced-asset packing (automatic, since it walks all JSON); zone-only import/export; hotkeys optionally in the export.
 *Acceptance:* round-trip test of a v2 preset with every feature on another profile.
 
-### P8 · Input abstraction (future drawing) ⬜
-Generic `t:"x"` device channel, `InputState.devices`, `device` trigger type, `RawEvent::Device`, `InputBackend` trait, docs for the Raw Input HID digitizer / Wintab plan, and a "drawing mode" concept doc. **No tablet code.**
-*Acceptance:* a synthetic `x` event in a unit test drives a device-triggered mapping.
+### P8 · Drawing and tablet input ✅ (Phase 8, 2026-12-01)
+Generic `t:"x"` device channel with the pen as its first device; Raw Input HID digitizer backend (proximity, contact, pressure, tilt, pen and tablet buttons); pen triggers, bindings, routing rule and pen follow; drawing tablet generator; pen grip poses; simulated pen in Live Preview. Wintab, twist, touch and vendor express keys deferred (`docs/TABLETS.md`).
+*Acceptance:* a pen event drives a mapping (unit test) and synthetic Windows pen input reaches the overlay through Raw Input (desktop e2e). Physical tablets: untested.
 
 ### P9 · QA & release 🟡 (Phase 7, 2026-11-30)
 Full test plan run, OBS verification (real OBS if available, otherwise Chromium), performance budget, docs, limitations, release build.

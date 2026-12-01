@@ -10,6 +10,8 @@
 | Own window focus | While a HandStage window has keyboard focus, its keyboard hook sees no keys, so global hotkeys and tracking pause (mouse is unaffected). | Click another window, or minimize HandStage to the tray, while streaming. |
 | Disconnect | If HandStage closes, the OBS overlay keeps the last rig at rest (held keys released) until it reconnects. | Automatic reconnect within a few seconds. |
 | Stream-safe mode | Locks editing in the panel only; hotkeys, tray and Dashboard live controls still change what is shown. | By design (D-012). |
+| Drawing tablets | Raw Input (Windows Ink) only; no physical tablet tested yet; Wintab-only drivers, twist, touch rings, touch and multiple pens are not supported. | Turn on Windows Ink in the tablet driver. Details in docs/TABLETS.md. |
+| Pen and mouse | While the pen is near, mouse clicks and cursor movement are ignored (Windows makes them from the pen). | Turn off Settings → "Pen mutes the mouse" to use both at once. |
 | Port change | Takes effect after restarting HandStage. | Shown in Settings. |
 | Code signing | Builds are unsigned, so SmartScreen warns, and Smart App Control blocks them. | Sign with your own certificate for distribution. |
 | GIF/WebP timing | Animated GIF/WebP use the browser's own timing; animation speed and "Play once" restarts don't affect them. | Use frame sequences or sprite sheets for full control. |

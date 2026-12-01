@@ -21,6 +21,8 @@ pub enum RawEvent {
     Key { vk: u32, scan: u32, extended: bool, down: bool },
     Button { button: u8, down: bool },
     Wheel { delta: i32, horizontal: bool },
+    /// Decoded pen / tablet report (from the Raw Input thread, see pen.rs).
+    Pen(super::pen::PenSample),
 }
 
 static SENDER: OnceLock<Sender<RawEvent>> = OnceLock::new();

@@ -20,7 +20,7 @@ function inputs(): RouteInputs & { press: (k: string, t: number) => void; releas
   const i = {
     keys: new Set<string>(), keyTimes: new Map<string, number>(),
     groupKeys: new Map([["right", new Set(["KeyJ", "KeyK", "KeyL", "Enter"])]]),
-    mouseButtonsDown: false, lastMouse: -Infinity,
+    mouseButtonsDown: false, lastMouse: -Infinity, penNear: false, lastPen: -Infinity,
     press(k: string, t: number) { i.keys.add(k); i.keyTimes.set(k, t); },
     release(k: string, t: number) { i.keys.delete(k); i.keyTimes.set(k, t); },
     click(t: number, down: boolean) { i.mouseButtonsDown = down; i.lastMouse = t; },

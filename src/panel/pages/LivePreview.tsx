@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MousePointer2, RotateCcw, Zap, ChevronUp, ChevronDown } from "lucide-react";
 import type { Renderer } from "../../shared/renderer";
-import type { InputEvent, MouseButton } from "../../shared/types";
+import type { InputEvent, MouseButton, PenInput } from "../../shared/types";
+import { penButtonLabel } from "../components/DeviceTools";
 import { Card, Toggle } from "../components/ui";
 import { Preview } from "../components/Preview";
 import { VirtualKeyboard } from "../components/VirtualKeyboard";
@@ -17,6 +18,7 @@ export function LivePreview() {
   const [buttons, setButtons] = useState<Set<string>>(new Set());
   const [active, setActive] = useState<string[]>([]);
   const [lastEvent, setLastEvent] = useState("");
+  const [penLive, setPenLive] = useState<PenInput | null>(null);
 
   const mapped = useMemo(() => {
     const s = new Set<string>();
@@ -40,7 +42,8 @@ export function LivePreview() {
         setLastEvent(`${ev.button} mouse ${ev.down ? "pressed" : "released"}`);
       } else if (ev.type === "wheel") setLastEvent(`scroll ${ev.dir}`);
       else if (ev.type === "any" && ev.down) setLastEvent("unmapped key (anonymous)");
-      else if (ev.type === "reset") { setHeld(new Set()); setButtons(new Set()); }
+      else if (ev.type === "pen") { setPenLive(ev); setLastEvent(`pen ${penText(ev)}`); }
+      else if (ev.type === "reset") { setHeld(new Set()); setButtons(new Set()); setPenLive(null); }
     });
   }, [live]);
 
@@ -109,6 +112,9 @@ export function LivePreview() {
               <CursorPad screen={screen} onMove={(x, y) => sim({ type: "pos", x, y })} />
             </div>
           </Card>
+          <Card title="Simulated pen" actions={<span className="hint">{penLive ? `Real pen: ${penText(penLive)}` : "Real pen: not seen yet"}</span>}>
+            <PenPad onPen={(s) => sim({ type: "pen", ...s })} />
+          </Card>
           <Card title="Custom animations">
             <div className="chip-toggles">
               {manual.length === 0 && <span className="hint">No manual-trigger mappings.</span>}
@@ -122,6 +128,67 @@ export function LivePreview() {
       <Card title="Simulated keyboard" actions={<span className="hint">Hold keys with the mouse. Highlighted outline = mapped key.</span>}>
         <VirtualKeyboard compact active={held} mapped={mapped} onPress={press} />
       </Card>
+    </div>
+  );
+}
+
+export function penText(s: PenInput): string {
+  if (!s.near) return "away";
+  const parts = [s.contact ? `touching ${Math.round(s.pressure * 100)} %` : "hovering"];
+  if (s.tiltX || s.tiltY) parts.push(`tilt ${Math.round(s.tiltX)}° / ${Math.round(s.tiltY)}°`);
+  if (s.buttons.length) parts.push(s.buttons.map(penButtonLabel).join(" + "));
+  return parts.join(" · ");
+}
+
+/**
+ * Pen simulator: hover = pen near, press = touching. A real pen used on this
+ * pad sends its own pressure and tilt (browser pointer events); with a mouse,
+ * the pressure slider is used. Buttons are held with the mouse.
+ */
+function PenPad({ onPen }: { onPen: (s: PenInput) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const last = useRef<PenInput>({ near: false, contact: false, pressure: 0, x: 0.5, y: 0.5, tiltX: 0, tiltY: 0, buttons: [] });
+  const held = useRef<Set<string>>(new Set());
+  const [pressure, setPressure] = useState(0.6);
+  const [shown, setShown] = useState<PenInput>(last.current);
+  const emit = (s: PenInput) => { last.current = s; setShown(s); onPen(s); };
+  const fromPointer = (e: React.PointerEvent, near: boolean) => {
+    const r = ref.current!.getBoundingClientRect();
+    const real = e.pointerType === "pen";
+    const contact = near && (e.buttons & 1) === 1;
+    const b = new Set(held.current);
+    if (real && e.buttons & 2) b.add("barrel");
+    if (real && e.buttons & 32) b.add("eraser");
+    emit({
+      near, contact, pressure: contact ? (real ? e.pressure : pressure) : 0,
+      x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
+      tiltX: real ? e.tiltX : 0, tiltY: real ? e.tiltY : 0, buttons: [...b],
+    });
+  };
+  const hold = (b: string, down: boolean) => {
+    if (down) held.current.add(b); else held.current.delete(b);
+    emit({ ...last.current, buttons: [...held.current] });
+  };
+  return (
+    <div className="mouse-sim">
+      <div className="cursor-pad pen-pad" ref={ref} style={{ aspectRatio: "16 / 10" }}
+        onPointerEnter={(e) => fromPointer(e, true)} onPointerMove={(e) => fromPointer(e, true)}
+        onPointerDown={(e) => { ref.current!.setPointerCapture(e.pointerId); fromPointer(e, true); }}
+        onPointerUp={(e) => fromPointer(e, true)}
+        onPointerLeave={(e) => fromPointer(e, false)}>
+        <span className="hint">{shown.near ? penText(shown) : "Hover = pen near · press = drawing"}</span>
+        {shown.near && <span className={`pen-dot ${shown.contact ? "on" : ""}`} style={{ left: `${(shown.x ?? 0.5) * 100}%`, top: `${(shown.y ?? 0.5) * 100}%` }} />}
+      </div>
+      <label className="field"><span className="field-label">Pressure when pressing with the mouse: {Math.round(pressure * 100)} %</span>
+        <input type="range" min={0.05} max={1} step={0.05} value={pressure} onChange={(e) => setPressure(Number(e.target.value))} />
+      </label>
+      <div className="row gap wrap">
+        {["barrel", "eraser", "tablet1", "tablet2"].map((b) => (
+          <button key={b} className={`btn small ${shown.buttons.includes(b) ? "primary" : ""}`}
+            onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); hold(b, true); }}
+            onPointerUp={() => hold(b, false)}>{penButtonLabel(b)}</button>
+        ))}
+      </div>
     </div>
   );
 }

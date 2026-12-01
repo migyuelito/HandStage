@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Crosshair } from "lucide-react";
-import { Card, Field, NumberInput, Slider, Toggle } from "../components/ui";
+import { Card, Field, NumberInput, Select, Slider, Toggle } from "../components/ui";
 import { Preview } from "../components/Preview";
 import { onLiveInput, useStore } from "../store";
 
@@ -89,8 +89,8 @@ export function AnimationPage() {
         </div>
         <div className="col">
           <Card title="Preview"><Preview className="anim-preview" /></Card>
-          <Card title="Parts that follow the cursor">
-            <p className="hint">The part (and everything attached to it) stays in place and is nudged within this range as your cursor moves — great for a mouse + hand. For a cursor that roams freely, use a large range.</p>
+          <Card title="Parts that follow the cursor or pen">
+            <p className="hint">Pen: the part tracks the pen across the tablet while it is near (great for a stylus or a drawing hand) and glides back when it leaves. The part (and everything attached to it) stays in place and is nudged within this range as your cursor moves — great for a mouse + hand. For a cursor that roams freely, use a large range.</p>
             {preset.components.filter((c) => !c.parentId || c.follow.enabled).map((el) => (
               <div key={el.id} className="follow-row">
                 <Toggle label={el.name} checked={el.follow.enabled} onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.enabled = v; })} />
@@ -98,7 +98,10 @@ export function AnimationPage() {
                   <div className="grid4">
                     <Field label="Range X"><NumberInput value={el.follow.rangeX} min={0} suffix="px" onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.rangeX = v; })} /></Field>
                     <Field label="Range Y"><NumberInput value={el.follow.rangeY} min={0} suffix="px" onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.rangeY = v; })} /></Field>
+                    <Field label="Follow"><Select value={el.follow.source} onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.source = v; })} options={[{ value: "mouse", label: "Mouse cursor" }, { value: "pen", label: "Pen on tablet" }]} /></Field>
                     <Field label="Tilt"><NumberInput value={el.follow.rotate} min={-90} max={90} suffix="°" onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.rotate = v; })} /></Field>
+                    {el.follow.source === "pen" && <Field label="Lean with pen" hint="Share of the pen's sideways tilt"><NumberInput value={Math.round(el.follow.tilt * 100)} min={-200} max={200} suffix="%" onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.tilt = v / 100; })} /></Field>}
+                    {el.follow.source === "pen" && <Field label="Pressure push" hint="Moves down at full pressure"><NumberInput value={el.follow.pressure} min={-500} max={500} suffix="px" onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.pressure = v; })} /></Field>}
                     <div className="field">
                       <span className="field-label">Invert</span>
                       <div className="row gap">

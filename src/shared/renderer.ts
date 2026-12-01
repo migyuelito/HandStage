@@ -316,6 +316,8 @@ export class Renderer {
     if (!this.live.overlayVisible) return;
     let more = this.engine.busy(now);
     const cursor = this.engine.cursorNormalized(this.screen);
+    const pen = this.engine.penNormalized();
+    const penNow = this.engine.pen;
     const sm = p.mouse.smoothing;
     const alpha = sm <= 0 ? 1 : 1 - Math.pow(sm, dt / 16.67); // frame-rate independent smoothing
     const animOn = this.live.animationsEnabled;
@@ -349,13 +351,16 @@ export class Renderer {
 
       // cursor follow (in parent space)
       let fRot = 0;
-      if (c.follow.enabled && this.live.mouseMoveEnabled && !this.engine.handAway(c.id)) {
-        const gx = cursor.x * c.follow.rangeX * (c.follow.invertX ? -1 : 1);
-        const gy = cursor.y * c.follow.rangeY * (c.follow.invertY ? -1 : 1);
+      const byPen = c.follow.source === "pen";
+      if (c.follow.enabled && (byPen || (this.live.mouseMoveEnabled && !this.engine.handAway(c.id)))) {
+        // pen: track the pen while it is near the tablet, glide back to rest when it leaves
+        const src = byPen ? (penNow.near ? pen : { x: 0, y: 0 }) : cursor;
+        const gx = src.x * c.follow.rangeX * (c.follow.invertX ? -1 : 1);
+        const gy = src.y * c.follow.rangeY * (c.follow.invertY ? -1 : 1) + (byPen ? penNow.pressure * c.follow.pressure : 0);
         v.fx += (gx - v.fx) * alpha;
         v.fy += (gy - v.fy) * alpha;
         if (Math.abs(gx - v.fx) > 0.05 || Math.abs(gy - v.fy) > 0.05) more = true;
-        fRot = c.follow.rangeX ? (v.fx / c.follow.rangeX) * c.follow.rotate : 0;
+        fRot = (c.follow.rangeX ? (v.fx / c.follow.rangeX) * c.follow.rotate : 0) + (byPen && penNow.near ? penNow.tiltX * c.follow.tilt : 0);
       } else {
         v.fx = 0; v.fy = 0;
       }

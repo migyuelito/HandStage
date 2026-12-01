@@ -25,6 +25,9 @@ export interface RouteInputs {
   mouseButtonsDown: boolean;
   /** Last mouse click / scroll / movement time. */
   lastMouse: number;
+  /** Pen near the tablet, and its last report time. */
+  penNear: boolean;
+  lastPen: number;
 }
 
 const poseOf = (a: Anchor): HandPose => ({ x: a.x, y: a.y, rotation: a.rotation, scaleX: a.scaleX, scaleY: a.scaleY });
@@ -64,6 +67,7 @@ export class HandController {
   private lastInput(r: RouteRule, inp: RouteInputs): number {
     switch (r.when.type) {
       case "mouse": return inp.lastMouse;
+      case "pen": return inp.lastPen;
       case "key": return inp.keyTimes.get(r.when.key) ?? -Infinity;
       case "zone": {
         let t = -Infinity;
@@ -78,6 +82,7 @@ export class HandController {
     const recent = (t: number | undefined) => t !== undefined && now - t < r.holdMs;
     switch (r.when.type) {
       case "mouse": return inp.mouseButtonsDown || now - inp.lastMouse < r.holdMs;
+      case "pen": return inp.penNear || now - inp.lastPen < r.holdMs;
       case "key": return inp.keys.has(r.when.key) || recent(inp.keyTimes.get(r.when.key));
       case "zone": {
         const g = inp.groupKeys.get(r.when.groupId);

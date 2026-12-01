@@ -89,6 +89,72 @@ export function generateKeyboard(p: Preset, lib: Library, opts: KeyboardOptions 
   return group.id;
 }
 
+export interface TabletOptions {
+  name?: string;
+  x?: number;
+  y?: number;
+  /** Drawing area size in px (the stylus travels across it). */
+  width?: number;
+  height?: number;
+  /** Express keys to create (bound to tablet1…tabletN). */
+  buttons?: number;
+  art?: Partial<Record<"body" | "pen" | "nib", string | null>>;
+}
+
+/**
+ * Creates a drawing tablet: body, drawing area (lights up while the pen is
+ * near), express keys, and a stylus that follows the pen across the area,
+ * leans with its tilt and dips with pressure. The nib lights up on contact
+ * and a barrel-button part on the stylus reacts to the side button.
+ * Returns { group, stylus } ids; attach a hand (or its art) to the stylus.
+ */
+export function generateTablet(p: Preset, opts: TabletOptions = {}): { group: string; stylus: string } {
+  const w = opts.width ?? 260, h = opts.height ?? 160, art = opts.art ?? {};
+  const nButtons = Math.max(0, Math.min(8, opts.buttons ?? 2));
+  const group = addComponent(p, { name: opts.name ?? "Drawing tablet", type: "tablet", x: opts.x ?? Math.round(p.canvas.width / 2), y: opts.y ?? Math.round(p.canvas.height * 0.6) });
+  const side = nButtons ? 50 : 0;
+  addComponent(p, { name: "Tablet body", type: "tablet body", parentId: group.id, x: -side / 2, assetId: art.body ?? null, label: art.body ? null : normalizeLabel({ text: "", style: "keycap", width: w + 40 + side, height: h + 40 }) });
+  addComponent(p, {
+    name: "Drawing area", type: "drawing area", parentId: group.id,
+    bind: { kind: "pen", state: "near", minPressure: 0 },
+    press: normalizePress({ keepImage: true, transitionMs: 120 }),
+    label: normalizeLabel({ text: "", style: "keycap", width: w, height: h }),
+  });
+  for (let i = 0; i < nButtons; i++) {
+    addComponent(p, {
+      name: "Express key " + (i + 1), type: "tablet button", parentId: group.id,
+      x: -w / 2 - side / 2 - 10, y: (i - (nButtons - 1) / 2) * 34,
+      bind: { kind: "penButton", button: "tablet" + (i + 1) },
+      press: normalizePress({ keepImage: true, scale: 0.9, transitionMs: 40 }),
+      label: normalizeLabel({ text: String(i + 1), style: "keycap", width: 28, height: 26, size: 12 }),
+    });
+  }
+  // the stylus origin is the nib: it follows the pen across the drawing area
+  const stylus = addComponent(p, {
+    name: "Stylus", type: "stylus", parentId: group.id,
+    follow: { enabled: true, source: "pen", rangeX: w / 2, rangeY: h / 2, rotate: 0, invertX: false, invertY: false, tilt: 0.5, pressure: 3 },
+  });
+  addComponent(p, {
+    name: "Pen", type: "pen", parentId: stylus.id, assetId: art.pen ?? null, rotation: 20,
+    // art hangs above the nib and leans around it
+    y: -45, pivotY: 45,
+    label: art.pen ? null : normalizeLabel({ text: "", style: "keycap", width: 12, height: 90 }),
+  });
+  addComponent(p, {
+    name: "Nib", type: "nib", parentId: stylus.id, assetId: art.nib ?? null,
+    bind: { kind: "pen", state: "contact", minPressure: 0 },
+    press: normalizePress({ keepImage: true, scale: 1.5, transitionMs: 40 }),
+    label: art.nib ? null : normalizeLabel({ text: "", style: "keycap", width: 8, height: 8 }),
+  });
+  addComponent(p, {
+    name: "Barrel button", type: "pen button", parentId: stylus.id, x: 4, y: -40,
+    bind: { kind: "penButton", button: "barrel" },
+    press: normalizePress({ keepImage: true, scale: 0.85, transitionMs: 40 }),
+    label: normalizeLabel({ text: "", style: "keycap", width: 6, height: 12 }),
+  });
+  return { group: group.id, stylus: stylus.id };
+}
+
 export interface MouseOptions {
   name?: string;
   x?: number;

@@ -67,7 +67,8 @@ Format: **Decision** · Reasoning · Alternatives · Consequences. Status: *Prop
 - **Why:** bound parts then get everything mappings already have (hold/one-shot, release frames, transitions, overlays, themes, pins, priorities against your own mappings) with no second code path. A 104-key keyboard needs no stored mappings.
 - **Consequences:** `Engine.mappings` = stored + generated. Rust identifies keys bound to parts (D-007). Labels render as separate DOM nodes above each part.
 
-### D-010 · Future tablet input: Raw Input HID digitizer first, Wintab second · *Proposed (investigation only)*
+### D-010 · Tablet input: Raw Input HID digitizer first, Wintab second · *Accepted, Raw Input implemented (Phase 8)*
+- **Implementation notes:** `src-tauri/src/input/pen.rs`. Message-only window, `RegisterRawInputDevices` (0x0D/0x02 Pen, 0x0D/0x01 Digitizer, INPUTSINK + DEVNOTIFY), reports decoded with `HidP_GetUsages`/`HidP_GetUsageValue` on the device's preparsed data. Verified with Windows' synthetic pen device (it emits real HID digitizer reports); no physical tablet tested. Wintab stays future work.
 - **Findings:**
   - `WM_POINTER` / Windows Ink / RealTimeStylus give rich pen data **only for our own windows**, so they're unusable for tracking a pen used in Krita/Photoshop.
   - **Raw Input** with `RIDEV_INPUTSINK` on HID usage page `0x0D` (Digitizer) is global and exposes tip, barrel, in-range, pressure, tilt and twist for most Windows Ink-compliant tablets. It needs per-device HID report parsing (`HidP_GetUsageValue`).
@@ -75,10 +76,15 @@ Format: **Decision** · Reasoning · Alternatives · Consequences. Status: *Prop
   - The existing LL mouse hook already sees pen *movement* as mouse movement; `GetMessageExtraInfo() & 0xFFFFFF00 == 0xFF515700` marks pen/touch-originated events, so a cheap "pen is in use" signal is available with no new API.
 - **Consequences:** design the protocol and `RawEvent` extension now (D-011); implement no tablet code in this phase.
 
-### D-011 · Generic device event channel in the protocol · *Proposed*
+### D-011 · Generic device event channel in the protocol · *Accepted, implemented (Phase 8)*
+- **Implementation notes:** the pen sends its full state each time (`s:{r,c,p,x,y,tx,ty,b}`), not deltas, so a dropped message can't leave a stuck state; `ev` names the change for debugging. The engine keeps a pen-specific state (no generic `devices` map until a second device exists).
 - **Why:** add pens/touch/MIDI later without changing the hot keyboard/mouse messages or the engine shape.
 - **How:** `{t:"x", dev, id, ev, v:{…}}` + engine `InputState.devices`.
 - **Consequences:** old overlays ignore unknown messages (already true: `toInput` returns null).
+
+### D-018 · The pen mutes mouse clicks and cursor moves while it is near · *Accepted (Phase 8)*
+- **Why:** Windows turns pen taps into left clicks and moves the cursor with the pen, so the mouse rig would click and slide while you draw.
+- **How:** a `PEN_NEAR` flag (pen near + `penEnabled` + `penMutesMouse` + not paused) makes the processor drop mouse button *presses* and the sampler skip position broadcasts. Releases always pass, so a real mouse button can't stick. Setting: "Pen mutes the mouse" (default on).
 
 ### D-012 · Stream-safe mode is a panel-side lock, not a server feature · *Accepted, implemented (Phase 7)*
 - **Implementation notes:** `Settings.streamSafe` (Rust + TS). The panel store's `editPreset`/`setPreset` refuse while it is on and show a toast. Live controls go through Rust actions, so they keep working. Toggle: top bar, Settings, hotkey action `toggleStreamSafe`, tray.

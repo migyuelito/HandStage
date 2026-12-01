@@ -5,6 +5,7 @@ import { comboLabel, GROUP_TEMPLATES, keyLabel } from "../../shared/keys";
 import { defaultMapping, mappingProblems, normalizePreset, uid } from "../../shared/schema";
 import type { KeyGroup, Mapping, Preset, Trigger } from "../../shared/types";
 import { AssetPicker } from "../components/AssetPicker";
+import { PEN_BUTTON_OPTIONS, PenStateFields, penButtonLabel } from "../components/DeviceTools";
 import { Card, ConfirmButton, Empty, Field, KeyCapture, Modal, NumberInput, Select, Toggle } from "../components/ui";
 import { Preview } from "../components/Preview";
 import { VirtualKeyboard } from "../components/VirtualKeyboard";
@@ -22,6 +23,8 @@ export function triggerLabel(t: Trigger, p: Preset): string {
     case "mouseAny": return "Any mouse button";
     case "mouseMove": return "Mouse moving";
     case "manual": return "Manual / hotkey";
+    case "pen": return t.state === "near" ? "Pen near tablet" : t.state === "hover" ? "Pen hovering" : t.minPressure > 0 ? `Pen touching (≥ ${Math.round(t.minPressure * 100)} %)` : "Pen touching";
+    case "penButton": return penButtonLabel(t.button);
     case "hand": { const h = p.hands.find((x) => x.id === t.handId); return `${h?.name ?? "Hand"} ${t.state === "at" ? "at" : "moving to"} ${h?.anchors.find((a) => a.id === t.anchorId)?.name ?? "?"}`; }
   }
 }
@@ -35,6 +38,8 @@ const TRIGGER_TYPES: { value: Trigger["type"]; label: string }[] = [
   { value: "mouseAny", label: "Any mouse button" },
   { value: "wheel", label: "Scroll wheel" },
   { value: "mouseMove", label: "Mouse movement" },
+  { value: "pen", label: "Pen (near / hovering / touching)" },
+  { value: "penButton", label: "Pen or tablet button" },
   { value: "manual", label: "Manual / hotkey / button" },
   { value: "hand", label: "Hand routing (moving to / at an anchor)" },
 ];
@@ -47,6 +52,8 @@ function defaultTrigger(type: Trigger["type"], p: Preset): Trigger {
     case "mouse": return { type, button: "left" };
     case "hand": return { type, handId: p.hands[0]?.id ?? "", anchorId: p.hands[0]?.anchors[1]?.id ?? p.hands[0]?.anchors[0]?.id ?? "", state: "moving" };
     case "wheel": return { type, dir: "down" };
+    case "pen": return { type, state: "contact", minPressure: 0 };
+    case "penButton": return { type, button: "barrel" };
     default: return { type } as Trigger;
   }
 }
@@ -193,6 +200,8 @@ function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m
                 options={preset.hands.flatMap((h) => h.anchors.flatMap((a) => [{ value: `${h.id}/${a.id}/moving`, label: `${h.name} is moving to ${a.name}` }, { value: `${h.id}/${a.id}/at`, label: `${h.name} is at ${a.name}` }]))} />
             </Field>
           )}
+          {t.type === "pen" && <PenStateFields state={t.state} minPressure={t.minPressure} onChange={(state, minPressure) => update((x) => { x.trigger = { type: "pen", state, minPressure }; })} />}
+          {t.type === "penButton" && <Field label="Button"><Select value={t.button} onChange={(v) => update((x) => { x.trigger = { type: "penButton", button: v }; })} options={PEN_BUTTON_OPTIONS} /></Field>}
           {t.type === "manual" && <div className="hint">Fire it from the Dashboard, the Live Preview, or a hotkey (Hotkeys → “Trigger custom animation”).</div>}
           {t.type === "anyKey" && <div className="hint">Reacts to any tracked key, even unmapped ones (they stay anonymous).</div>}
         </div>

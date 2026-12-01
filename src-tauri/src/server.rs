@@ -167,6 +167,7 @@ async fn client(socket: WebSocket, state: Shared, is_panel: bool) {
     }
     let mut rx = state.tx.subscribe();
     let (mut sink, mut stream) = socket.split();
+    state.pen_resync.store(true, std::sync::atomic::Ordering::SeqCst); // a new overlay needs the current pen state
     let hello = [state.config_message(), state.held_message()];
     let mut ok = true;
     for m in hello {
@@ -183,6 +184,7 @@ async fn client(socket: WebSocket, state: Shared, is_panel: bool) {
                     }
                     Err(RecvError::Lagged(_)) => {
                         // Fell behind: resync instead of replaying stale input.
+                        state.pen_resync.store(true, std::sync::atomic::Ordering::SeqCst);
                         let resync = [r#"{"t":"reset"}"#.to_string(), state.config_message(), state.held_message()];
                         for m in resync {
                             if sink.send(Message::Text(m.into())).await.is_err() { break; }

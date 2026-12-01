@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { generateKeyboard, generateMouse, type MouseOptions } from "../../shared/devices";
+import { generateKeyboard, generateMouse, generateTablet, type MouseOptions, type TabletOptions } from "../../shared/devices";
 import { keyLabel } from "../../shared/keys";
 import { normalizeLabel } from "../../shared/schema";
-import type { Component, DeviceBind, Preset } from "../../shared/types";
+import { PEN_BUTTONS, type Component, type DeviceBind, type PenState, type Preset } from "../../shared/types";
 import { useStore } from "../store";
 import { AssetPicker } from "./AssetPicker";
 import { Field, KeyCapture, Modal, NumberInput, Select, Toggle } from "./ui";
@@ -14,7 +14,31 @@ const BIND_KINDS = [
   { value: "key", label: "A key" },
   { value: "mouse", label: "A mouse button" },
   { value: "wheel", label: "The scroll wheel" },
+  { value: "pen", label: "The pen (near / hovering / touching)" },
+  { value: "penButton", label: "A pen or tablet button" },
 ];
+
+export const PEN_STATE_OPTIONS: { value: PenState; label: string }[] = [
+  { value: "near", label: "Near the tablet (hovering or touching)" },
+  { value: "hover", label: "Hovering (not touching)" },
+  { value: "contact", label: "Touching (drawing)" },
+];
+export const penButtonLabel = (b: string) => b === "barrel" ? "Pen side button" : b === "eraser" ? "Eraser" : b.startsWith("tablet") ? `Tablet button ${b.slice(6)}` : b;
+export const PEN_BUTTON_OPTIONS = PEN_BUTTONS.map((b) => ({ value: b as string, label: penButtonLabel(b) }));
+
+/** Pen state + pressure threshold fields (used by bindings and mappings). */
+export function PenStateFields({ state, minPressure, onChange }: { state: PenState; minPressure: number; onChange: (state: PenState, minPressure: number) => void }) {
+  return (
+    <>
+      <Field label="When the pen is"><Select value={state} onChange={(v) => onChange(v, minPressure)} options={PEN_STATE_OPTIONS} /></Field>
+      {state === "contact" && (
+        <Field label="Minimum pressure" hint="0 = any touch. Use two mappings (e.g. 0 and 60 %) for light vs hard strokes.">
+          <NumberInput value={Math.round(minPressure * 100)} min={0} max={100} suffix="%" onChange={(v) => onChange(state, Math.max(0, Math.min(1, v / 100)))} />
+        </Field>
+      )}
+    </>
+  );
+}
 
 /** Property-panel section: bind a part to a device input and style its press / release. */
 export function BindingSection({ c, set }: { c: Component; set: Set }) {
@@ -27,7 +51,7 @@ export function BindingSection({ c, set }: { c: Component; set: Set }) {
       <p className="hint">A bound part reacts to its own input with no mapping needed: individual keys, mouse buttons, the wheel or lighting.</p>
       <div className="grid2">
         <Field label="Reacts to">
-          <Select value={kind} onChange={(k) => setBind(k === "key" ? { kind: "key", code: "KeyA" } : k === "mouse" ? { kind: "mouse", button: "left" } : k === "wheel" ? { kind: "wheel", dir: "any" } : null)} options={BIND_KINDS} />
+          <Select value={kind} onChange={(k) => setBind(k === "key" ? { kind: "key", code: "KeyA" } : k === "mouse" ? { kind: "mouse", button: "left" } : k === "wheel" ? { kind: "wheel", dir: "any" } : k === "pen" ? { kind: "pen", state: "contact", minPressure: 0 } : k === "penButton" ? { kind: "penButton", button: "barrel" } : null)} options={BIND_KINDS} />
         </Field>
         {b?.kind === "key" && <Field label="Key"><KeyCapture value={[b.code]} onChange={(k) => set((x) => { x.bind = { kind: "key", code: k[0] }; if (x.label && (!x.label.text || x.label.text === keyLabel(b.code))) x.label.text = keyLabel(k[0]); })} /></Field>}
         {b?.kind === "mouse" && (
@@ -36,6 +60,8 @@ export function BindingSection({ c, set }: { c: Component; set: Set }) {
               options={[{ value: "left", label: "Left" }, { value: "right", label: "Right" }, { value: "middle", label: "Middle" }, { value: "x1", label: "Side (back)" }, { value: "x2", label: "Side (forward)" }, { value: "any", label: "Any button (lighting)" }]} />
           </Field>
         )}
+        {b?.kind === "pen" && <PenStateFields state={b.state} minPressure={b.minPressure} onChange={(state, minPressure) => setBind({ kind: "pen", state, minPressure })} />}
+        {b?.kind === "penButton" && <Field label="Button"><Select value={b.button} onChange={(v) => setBind({ kind: "penButton", button: v })} options={PEN_BUTTON_OPTIONS} /></Field>}
         {b?.kind === "wheel" && (
           <Field label="Direction">
             <Select value={b.dir} onChange={(v) => setBind({ kind: "wheel", dir: v })}
@@ -109,6 +135,28 @@ export function LabelSection({ c, set }: { c: Component; set: Set }) {
         </>
       )}
     </>
+  );
+}
+
+/** Dialog: build a drawing tablet with a stylus that follows the pen. */
+export function TabletModal({ onClose, commit }: { onClose: () => void; commit: (fn: (p: Preset) => void) => void }) {
+  const [w, setW] = useState(260), [h, setH] = useState(160), [buttons, setButtons] = useState(2);
+  const [art, setArt] = useState<NonNullable<TabletOptions["art"]>>({});
+  return (
+    <Modal title="Build a drawing tablet" onClose={onClose}
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={() => { commit((p) => { generateTablet(p, { width: w, height: h, buttons, art }); }); onClose(); }}>Build tablet</button></>}>
+      <p className="hint">Creates a tablet group: body, a drawing area that lights up while the pen is near, express keys, and a stylus that follows your pen across the area, leans with its tilt and dips with pressure. The nib lights up while drawing; the side button has its own part. Attach your hand art to the “Stylus” part so the hand moves with the pen. Parts without art get placeholders.</p>
+      <div className="grid3">
+        <Field label="Drawing area width"><NumberInput value={w} min={40} max={2000} suffix="px" onChange={setW} /></Field>
+        <Field label="Drawing area height"><NumberInput value={h} min={40} max={2000} suffix="px" onChange={setH} /></Field>
+        <Field label="Express keys"><NumberInput value={buttons} min={0} max={8} onChange={(v) => setButtons(Math.round(v))} /></Field>
+      </div>
+      <div className="grid3">
+        <Field label="Tablet art"><AssetPicker value={art.body ?? null} onChange={(id) => setArt((a) => ({ ...a, body: id }))} noneLabel="Placeholder" /></Field>
+        <Field label="Pen art" hint="Drawn with its bottom at the nib"><AssetPicker value={art.pen ?? null} onChange={(id) => setArt((a) => ({ ...a, pen: id }))} noneLabel="Placeholder" /></Field>
+        <Field label="Nib glow"><AssetPicker value={art.nib ?? null} onChange={(id) => setArt((a) => ({ ...a, nib: id }))} noneLabel="Placeholder" /></Field>
+      </div>
+    </Modal>
   );
 }
 

@@ -153,6 +153,20 @@ Full run of all suites; e2e smoke; OBS check (real OBS if installed, otherwise C
 | **Real OBS** (OBS Studio 33.0.3, obs-websocket 5.7.6; Browser Source 1000×560 over a magenta colour source in a temporary scene collection, frames taken with `GetSourceScreenshot`) | overlay renders with a **transparent background** (magenta visible around the art); holding Shift moved the left paw live; Ctrl+Shift+F9 hid it (only magenta) and showed it again, no refresh; Ctrl+Shift+F8 + F6 switched to a 2-part front view, where Shift swapped the paw art and moved it up; switching back restored the full rig; killing HandStage with Shift held → paw returned home, last rig kept on screen; relaunch → reconnected and input worked again. Test collection removed and OBS WebSocket settings restored afterwards |
 | Not verified | performance inside OBS (frame time not measured there); multi-monitor/high-DPI OBS canvases; installer rebuild |
 
+## Phase 8 results (2026-12-01)
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | **116/116 pass** (+10 pen: protocol message → input; privacy-mode message without position; unknown devices ignored; near / hover / contact / pressure tiers; pen and tablet buttons (also with the pen away); last position kept and reset clears the pen; keyboard + mouse + pen mappings active together; generated tablet parts react through bindings; pen grip poses applied while near / touching; pen routing rule with newest-input tie-break; schema defaults and round-trip) |
+| `cargo test --lib` | **25/25 pass** (+6 pen: discrete changes immediate / motion throttled / flush timer; identical reports suppressed and quiet device leaves after 1 s; resync after reset; message format and privacy; HID value scaling (signed tilt, physical units, fallback, pressure); button names) |
+| `tsc`, frontend + release build | pass |
+| Probe: Windows synthetic pen → Raw Input | `InjectSyntheticPointerInput` (PT_PEN) produces Raw Input HID reports from "Microsoft HID RID 000D_0002" with preparsed data; `HidP_*` decoded pressure 300→700, tilt 20/-10, in-range, tip, barrel |
+| **Desktop e2e, release build** (synthetic pen on a private topmost test window; WebSocket client as observer) | hover → `enter` + throttled `move`; touch → `down` (p 0.195); 12 drawing reports → pressure 0.26→0.96, tilt X 21→32; barrel → `button` [barrel] and back; lift → `up`; inverted pen → [eraser]; out of range → `leave`; a single report then silence → `leave` after 1.008 s. A mouse click while the pen was near produced **no** `m` message and no cursor messages; after `leave` the same click gave `m left 1/0` and cursor messages resumed |
+| Overlay (built-in browser, live app, tablet test preset) | injected pen states move the stylus across the drawing area, lean it with tilt, light the drawing area (near), nib (contact), barrel and express key 1; "Hard stroke" (≥ 70 %) active at 90 % pressure; real synthetic-pen run observed in the overlay engine: near, touch with pressure 0.2→1.0, barrel, eraser, away |
+| Panel UI (dev build connected to the live app) | Simulated pen pad: hover → near, press → contact at the slider pressure (60 %), leave → away; Settings shows the pen toggles; Rig Editor "Tablet…" dialog opens (and dialogs now render above the canvas) |
+| Keyboard / mouse regression on the new build | mapped Left Shift → `k ShiftLeft 1/0`; unmapped F15 → anonymous `a`; mouse click → `m left` |
+| Not verified | any **physical** tablet or pen; tablet express keys over HID (synthetic pens have none); Settings → Diagnostics pen device list in the real app window (the browser dev mock has no pen fields) |
+
 ## Acceptance criteria per phase
 
 Defined in `HANDSTAGE_ROADMAP.md`; a phase is done only when its listed tests exist and pass, and the previous suites stay green.

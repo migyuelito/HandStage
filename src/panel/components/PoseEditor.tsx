@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Plus, Copy, Trash2, Pencil, Check, X, Hand } from "lucide-react";
-import { addHandTemplate, applyPoseToLayout, capturePose, deletePose, duplicatePose, restoreHome, updatePose } from "../../shared/poses";
+import { Plus, Copy, Trash2, Pencil, Check, X, Hand, PenLine } from "lucide-react";
+import { addHandTemplate, addPenGripPoses, applyPoseToLayout, capturePose, deletePose, duplicatePose, restoreHome, updatePose } from "../../shared/poses";
 import { componentPath, indexRig } from "../../shared/rig";
 import type { Preset } from "../../shared/types";
 import { useStore } from "../store";
 import { AssetPicker } from "./AssetPicker";
-import { Card, ConfirmButton, Empty, Modal, NumberInput, Toggle } from "./ui";
+import { Card, ConfirmButton, Empty, Field, Modal, NumberInput, Select, Toggle } from "./ui";
 
 /**
  * Pose editor (inside the Rig Editor). Poses are captured from the canvas:
@@ -16,13 +16,15 @@ export function PoseEditor({ commit, editing, setEditing }: { commit: (fn: (p: P
   const { preset, editPreset, setPage } = useStore();
   const [open, setOpen] = useState<string | null>(null);
   const [handModal, setHandModal] = useState(false);
+  const [gripModal, setGripModal] = useState(false);
+  const { toast } = useStore();
   if (!preset) return null;
   const idx = indexRig(preset.components);
   const moved = preset.components.filter((c) => c.x !== c.home.x || c.y !== c.home.y || c.rotation !== c.home.rotation || c.scaleX !== c.home.scaleX).length;
   const usedBy = (id: string) => preset.mappings.filter((m) => m.poseId === id).length;
 
   return (
-    <Card title="Poses" actions={<button className="btn small" title="Add a hand made of a palm and chained finger joints" onClick={() => setHandModal(true)}><Hand size={14} /> Hand template</button>}>
+    <Card title="Poses" actions={<div className="row gap"><button className="btn small" title="Add a hand made of a palm and chained finger joints" onClick={() => setHandModal(true)}><Hand size={14} /> Hand template</button><button className="btn small" title="Add pen grip / pen pressing poses (with mappings) to a hand made of named finger joints" onClick={() => setGripModal(true)}><PenLine size={14} /> Pen grip</button></div>}>
       {editing ? (
         <div className="banner info small col">
           <strong>Editing “{preset.poses.find((p) => p.id === editing)?.name}”</strong>
@@ -79,8 +81,25 @@ export function PoseEditor({ commit, editing, setEditing }: { commit: (fn: (p: P
           </div>
         ))}
       </div>
+      {gripModal && <PenGripModal preset={preset} onClose={() => setGripModal(false)} onCreate={(handId) => {
+        let n = 0;
+        commit((p) => { n = addPenGripPoses(p, handId); });
+        toast(n ? `Added “pen grip” and “pen pressing” poses (${n} joints) with pen mappings` : "No finger joints named like “Index 1”, “Index 2”… under that part. Build it with the hand template, or capture your own poses.", n ? "success" : "info");
+        setGripModal(false);
+      }} />}
       {handModal && <HandTemplateModal onClose={() => setHandModal(false)} onCreate={(fingers, joints) => { commit((p) => { addHandTemplate(p, { fingers, joints }); }); setHandModal(false); }} />}
     </Card>
+  );
+}
+
+function PenGripModal({ preset, onClose, onCreate }: { preset: Preset; onClose: () => void; onCreate: (handId: string) => void }) {
+  const hands = preset.components.filter((c) => c.type === "hand" || /hand/i.test(c.name));
+  const [id, setId] = useState(hands[0]?.id ?? "");
+  return (
+    <Modal title="Add pen grip poses" onClose={onClose} footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!id} onClick={() => onCreate(id)}>Add poses</button></>}>
+      <p className="hint">Adds two drawing poses for a hand whose finger joints are named like the hand template's (“Index 1”, “Index 2”…): <b>pen grip</b> while the pen is near the tablet and <b>pen pressing</b> while it touches, each mapped to the pen. Tweak them afterwards like any pose.</p>
+      {hands.length ? <Field label="Hand"><Select value={id} onChange={setId} options={hands.map((h) => ({ value: h.id, label: h.name }))} /></Field> : <p className="hint">No hand parts yet — add one with “Hand template”.</p>}
+    </Modal>
   );
 }
 

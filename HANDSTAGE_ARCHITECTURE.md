@@ -65,6 +65,8 @@ Hotkey, tray and panel actions. `toggleElement`, `toggleLayer` and `resetLayout`
 
 ## 2. Proposed architecture
 
+> **Status (Phase 8):** the input abstraction (§2.8) is implemented for pens: `RawEvent::Pen` from a Raw Input digitizer thread (`input/pen.rs`), the `t:"x"` channel, engine pen state, `pen`/`penButton` triggers and bindings, `pen` routing rule, pen follow, tablet generator and pen grip poses. See `docs/TABLETS.md`.
+>
 > **Status (Phase 7):** streaming polish: `Settings.streamSafe` panel lock (D-012), tray view/stream-safe items, overlay resets held state on disconnect, renderer clears motion on rig change and skips drawing while hidden, `src/shared/rigHealth.ts` (dangling-reference report + repair). Verified in real OBS 33.0.3.
 >
 > **Status (Phase 6):** clips (§2.6) are implemented: `src/shared/clips.ts` (sampling, editing, pose baking), engine playback with fades and add/override blending, renderer integration (motion, opacity, image keys), `hand` trigger, Animation Editor page.

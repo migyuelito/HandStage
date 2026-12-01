@@ -5,7 +5,7 @@
 // its HOME pose, and the rig snaps back home. Mappings can then target the
 // pose, so one input moves many parts at once.
 
-import { uid } from "./schema";
+import { defaultMapping, uid } from "./schema";
 import { addComponent } from "./rigOps";
 import type { Component, Pose, PoseEntry, Preset } from "./types";
 
@@ -73,6 +73,48 @@ export function deletePose(p: Preset, poseId: string): number {
   const before = p.mappings.length;
   p.mappings = p.mappings.filter((m) => m.poseId !== poseId);
   return before - p.mappings.length;
+}
+
+// Finger bends (degrees, per joint from the knuckle) for holding a pen, and the extra bend while pressing.
+const GRIP: Record<string, number[]> = {
+  Thumb: [25, 20, 10], Index: [-10, 35, 25, 10], Middle: [20, 45, 30, 15], Ring: [55, 60, 40, 20], Pinky: [60, 60, 40, 20],
+};
+const PRESS: Record<string, number[]> = { Thumb: [5, 5], Index: [0, 10, 8] };
+
+/**
+ * Drawing poses for a hand made of named finger joints ("Index 1", "Index 2"…,
+ * as the hand template creates them): "Pen grip" (while the pen is near the
+ * tablet) and "Pen pressing" (while it touches), each with its mapping.
+ * Returns the number of joints posed (0 = no named fingers found).
+ */
+export function addPenGripPoses(p: Preset, handId: string): number {
+  const under = new Set([handId]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const c of p.components) if (c.parentId && under.has(c.parentId) && !under.has(c.id)) { under.add(c.id); grew = true; }
+  }
+  const grip: PoseEntry[] = [], press: PoseEntry[] = [];
+  for (const c of p.components) {
+    const m = under.has(c.id) ? /^(Thumb|Index|Middle|Ring|Pinky) (\d+)$/.exec(c.name) : null;
+    if (!m) continue;
+    const j = Number(m[2]) - 1;
+    const g = GRIP[m[1]][j] ?? 0, extra = PRESS[m[1]]?.[j] ?? 0;
+    const entry = (rotation: number): PoseEntry => ({ componentId: c.id, dx: 0, dy: 0, rotation, scale: 1, assetId: null, keepImage: true });
+    if (g) grip.push(entry(g));
+    if (g || extra) press.push(entry(g + extra));
+  }
+  if (!grip.length) return 0;
+  const hand = p.components.find((c) => c.id === handId);
+  press.push({ componentId: handId, dx: 0, dy: 3, rotation: 0, scale: 1, assetId: null, keepImage: true });
+  const name = hand?.name ?? "Hand";
+  const gp: Pose = { id: uid(), name: `${name}: pen grip`, entries: grip };
+  const pp: Pose = { id: uid(), name: `${name}: pen pressing`, entries: press };
+  p.poses.push(gp, pp);
+  p.mappings.push(
+    defaultMapping({ name: `${name} holds the pen`, poseId: gp.id, trigger: { type: "pen", state: "near", minPressure: 0 }, priority: 5, transitionMs: 160 }),
+    defaultMapping({ name: `${name} presses the pen`, poseId: pp.id, trigger: { type: "pen", state: "contact", minPressure: 0 }, priority: 6, transitionMs: 60 }),
+  );
+  return grip.length;
 }
 
 /**

@@ -13,12 +13,13 @@
 //!   the resume hotkey keeps working).
 
 pub mod keymap;
+pub mod pen;
 
 #[cfg(windows)]
 pub mod hook;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
@@ -28,6 +29,15 @@ use crate::state::Shared;
 
 #[cfg(windows)]
 pub use hook::RawEvent;
+
+/// True while the pen is near the tablet and should mute mouse clicks/movement (see Settings.pen_mutes_mouse).
+pub static PEN_NEAR: AtomicBool = AtomicBool::new(false);
+/// True once the Raw Input pen listener is running.
+static PEN_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+pub fn pen_active() -> bool {
+    PEN_ACTIVE.load(Ordering::SeqCst)
+}
 
 pub fn hooks_active() -> bool {
     #[cfg(windows)]
@@ -65,12 +75,21 @@ pub fn button_name(b: u8) -> &'static str {
 #[cfg(windows)]
 pub fn start(state: Shared) {
     let (tx, rx) = mpsc::channel::<RawEvent>();
+    let pen_tx = tx.clone();
     if let Err(e) = hook::start(tx) {
         state.diag("error", format!("Global input hooks could not be installed: {e}"));
         *state.hook_error.write() = Some(e);
         return;
     }
     state.diag("info", "Global keyboard and mouse hooks installed");
+    // Pen / tablet: optional; keyboard and mouse work without it.
+    match pen::raw::start(pen_tx, state.pen_devices.clone()) {
+        Ok(()) => {
+            PEN_ACTIVE.store(true, Ordering::SeqCst);
+            state.diag("info", "Pen / tablet listener started (Raw Input digitizer)");
+        }
+        Err(e) => state.diag("warn", format!("Pen / tablet input unavailable: {e}")),
+    }
 
     let st = state.clone();
     std::thread::Builder::new()
@@ -89,7 +108,7 @@ pub fn start(state: Shared) {
                 let hz = st.settings.read().mouse_pos_hz.clamp(10, 240);
                 std::thread::sleep(Duration::from_micros(1_000_000 / hz as u64));
                 let seq = hook::MOUSE_SEQ.load(Ordering::Relaxed);
-                if seq == last_seq {
+                if seq == last_seq || PEN_NEAR.load(Ordering::Relaxed) {
                     continue;
                 }
                 last_seq = seq;
@@ -115,7 +134,10 @@ pub fn start(state: Shared) {
 
 pub fn stop() {
     #[cfg(windows)]
-    hook::stop();
+    {
+        hook::stop();
+        pen::raw::stop();
+    }
 }
 
 #[cfg(windows)]
@@ -130,21 +152,33 @@ struct Processor {
     any: HashSet<String>,
     buttons: HashSet<u8>,
     muted_by_combo: bool,
+    pen: pen::PenTracker,
+    /// A non-neutral pen state was broadcast (so a neutral one is owed when muting).
+    pen_live: bool,
+    t0: Instant,
 }
 
 #[cfg(windows)]
 impl Processor {
     fn new(state: Shared) -> Self {
-        Processor { state, down: HashMap::new(), sent: HashSet::new(), any: HashSet::new(), buttons: HashSet::new(), muted_by_combo: false }
+        Processor { state, down: HashMap::new(), sent: HashSet::new(), any: HashSet::new(), buttons: HashSet::new(), muted_by_combo: false, pen: pen::PenTracker::default(), pen_live: false, t0: Instant::now() }
     }
 
     fn run(mut self, rx: mpsc::Receiver<RawEvent>) {
         let mut last_check = Instant::now();
         loop {
-            match rx.recv_timeout(Duration::from_millis(250)) {
+            let wait = self.pen.wait_ms(self.now_ms(), self.pen_period()).unwrap_or(250).clamp(1, 250);
+            match rx.recv_timeout(Duration::from_millis(wait)) {
                 Ok(ev) => self.handle(ev),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
+            }
+            let (now, period) = (self.now_ms(), self.pen_period());
+            if self.state.pen_resync.swap(false, Ordering::SeqCst) {
+                self.pen.request_resync();
+            }
+            if let Some((s, kind)) = self.pen.tick(now, period) {
+                self.pen_out(s, kind);
             }
             if last_check.elapsed() >= Duration::from_millis(250) {
                 last_check = Instant::now();
@@ -183,7 +217,22 @@ impl Processor {
                     self.key_changed(&code, false);
                 }
             }
+            RawEvent::Pen(s) => {
+                if self.state.pen_resync.swap(false, Ordering::SeqCst) {
+                    self.pen.request_resync();
+                }
+                let (now, period) = (self.now_ms(), self.pen_period());
+                if let Some((s, kind)) = self.pen.feed(s, now, period) {
+                    self.pen_out(s, kind);
+                }
+                self.update_pen_near();
+            }
             RawEvent::Button { button, down } => {
+                // A pen tap arrives as a left click (barrel = right click): ignore presses while the pen is near.
+                // Releases always go through so a real mouse button never sticks.
+                if down && PEN_NEAR.load(Ordering::Relaxed) {
+                    return;
+                }
                 let changed = if down { self.buttons.insert(button) } else { self.buttons.remove(&button) };
                 if !changed {
                     return;
@@ -217,6 +266,42 @@ impl Processor {
                 }
             }
         }
+    }
+
+    fn now_ms(&self) -> u64 {
+        self.t0.elapsed().as_millis() as u64
+    }
+
+    fn pen_period(&self) -> u64 {
+        1000 / self.state.settings.read().mouse_pos_hz.clamp(10, 240) as u64
+    }
+
+    fn update_pen_near(&self) {
+        let mute = {
+            let s = self.state.settings.read();
+            s.pen_enabled && s.pen_mutes_mouse && !s.tracking_paused
+        };
+        PEN_NEAR.store(mute && self.pen.near(), Ordering::Relaxed);
+    }
+
+    /// Broadcasts a pen state, unless pen tracking is off or paused. While
+    /// blocked, one neutral state goes out so nothing stays "touching" on stream.
+    fn pen_out(&mut self, s: pen::PenSample, kind: &str) {
+        self.update_pen_near();
+        let (blocked, privacy) = {
+            let st = self.state.settings.read();
+            (st.tracking_paused || !st.pen_enabled, st.privacy_mode)
+        };
+        if blocked {
+            if self.pen_live {
+                self.pen_live = false;
+                self.state.broadcast_raw(&pen::message(&s.left(), "leave", !privacy));
+            }
+            self.pen.request_resync(); // resend the real state once unblocked
+            return;
+        }
+        self.pen_live = s.near || s.contact || s.buttons != 0;
+        self.state.broadcast_raw(&pen::message(&s, kind, !privacy));
     }
 
     fn key_changed(&mut self, code: &str, down: bool) {

@@ -4,6 +4,10 @@
 
 export type MouseButton = "left" | "right" | "middle" | "x1" | "x2";
 export type WheelDir = "up" | "down" | "left" | "right";
+/** near: pen in range (hovering or touching) · hover: in range, not touching · contact: touching (optionally harder than minPressure). */
+export type PenState = "near" | "hover" | "contact";
+/** Pen buttons: barrel (side button), eraser (flipped pen / eraser end), tablet1…tablet14 (tablet express keys reported as HID buttons). */
+export const PEN_BUTTONS = ["barrel", "eraser", "tablet1", "tablet2", "tablet3", "tablet4", "tablet5", "tablet6", "tablet7", "tablet8"] as const;
 
 export type Trigger =
   | { type: "key"; key: string }
@@ -14,6 +18,9 @@ export type Trigger =
   | { type: "wheel"; dir: WheelDir | "any" }
   | { type: "mouseAny" }
   | { type: "mouseMove" }
+  /** Drawing tablet pen state; minPressure (0..1) only applies to "contact". */
+  | { type: "pen"; state: PenState; minPressure: number }
+  | { type: "penButton"; button: string }
   | { type: "manual" }
   /** Device routing: a hand travelling to ("moving") or resting at ("at") an anchor. */
   | { type: "hand"; handId: string; anchorId: string; state: "moving" | "at" };
@@ -71,6 +78,12 @@ export interface FollowSettings {
   rotate: number;
   invertX: boolean;
   invertY: boolean;
+  /** What to follow: the mouse cursor, or the pen across the tablet surface (only while the pen is near). */
+  source: "mouse" | "pen";
+  /** Pen only: share of the pen's sideways tilt added as rotation (0 = none, 1 = the full angle). */
+  tilt: number;
+  /** Pen only: px pushed down at full pressure. */
+  pressure: number;
 }
 
 export interface AttachPoint {
@@ -93,7 +106,9 @@ export interface Inherit {
 export type DeviceBind =
   | { kind: "key"; code: string }
   | { kind: "mouse"; button: MouseButton | "any" }
-  | { kind: "wheel"; dir: WheelDir | "any" };
+  | { kind: "wheel"; dir: WheelDir | "any" }
+  | { kind: "pen"; state: PenState; minPressure: number }
+  | { kind: "penButton"; button: string };
 
 /** How a bound part looks while its input is pressed (and briefly after release). */
 export interface PressState {
@@ -184,7 +199,9 @@ export interface Anchor {
 export type RouteWhen =
   | { type: "zone"; groupId: string }
   | { type: "key"; key: string }
-  | { type: "mouse" };
+  | { type: "mouse" }
+  /** While the pen is near the tablet. */
+  | { type: "pen" };
 
 /** "When this input is active, move the hand to that anchor." */
 export interface RouteRule {
@@ -388,6 +405,8 @@ export interface Settings {
   animationsEnabled: boolean;
   privacyMode: boolean;
   streamSafe: boolean;
+  penEnabled: boolean;
+  penMutesMouse: boolean;
   excludedKeys: string[];
   excludedCombos: string[][];
   hotkeys: Hotkey[];
@@ -428,7 +447,12 @@ export type ServerMessage =
   | { t: "trigger"; id: string }
   | { t: "hand"; hand: string; anchor: string | null }
   | { t: "reset" }
-  | { t: "pong" };
+  | { t: "pong" }
+  /** Generic device channel (D-011). Pen: full state each time; x/y absent in privacy mode. */
+  | { t: "x"; dev: "pen"; ev: string; s: { r: 0 | 1; c: 0 | 1; p: number; x?: number; y?: number; tx: number; ty: number; b: string[] } };
+
+/** Pen state as the engine sees it (x/y 0..1 across the tablet, tilt in degrees). */
+export interface PenInput { near: boolean; contact: boolean; pressure: number; x?: number; y?: number; tiltX: number; tiltY: number; buttons: string[] }
 
 /** Input fed to the renderer (from the server or the simulator). */
 export type InputEvent =
@@ -441,4 +465,5 @@ export type InputEvent =
   | { type: "held"; keys: string[]; buttons: string[]; any: number }
   /** Manual hand override (anchor) or back to automatic routing (null). */
   | { type: "hand"; hand: string; anchor: string | null }
+  | ({ type: "pen" } & PenInput)
   | { type: "reset" };

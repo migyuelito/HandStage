@@ -137,6 +137,7 @@ const WHEN: { value: RouteRule["when"]["type"]; label: string }[] = [
   { value: "zone", label: "A keyboard zone is used" },
   { value: "key", label: "A specific key is used" },
   { value: "mouse", label: "The mouse is used (click, scroll, move)" },
+  { value: "pen", label: "The pen is near the drawing tablet" },
 ];
 
 function HandCard({ hand, preset, renderer }: { hand: HandDef; preset: Preset; renderer: Renderer | null }) {
@@ -210,7 +211,7 @@ function HandCard({ hand, preset, renderer }: { hand: HandDef; preset: Preset; r
               </div>
               <div className="grid3">
                 <Field label="When">
-                  <Select value={r.when.type} onChange={(t) => ur((x) => { x.when = t === "zone" ? { type: "zone", groupId: zones[0]?.id ?? "" } : t === "key" ? { type: "key", key: "Enter" } : { type: "mouse" }; })} options={WHEN} />
+                  <Select value={r.when.type} onChange={(t) => ur((x) => { x.when = t === "zone" ? { type: "zone", groupId: zones[0]?.id ?? "" } : t === "key" ? { type: "key", key: "Enter" } : t === "pen" ? { type: "pen" } : { type: "mouse" }; })} options={WHEN} />
                 </Field>
                 {r.when.type === "zone" && (
                   <Field label="Zone">

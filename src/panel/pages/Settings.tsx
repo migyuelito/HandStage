@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { FolderOpen, Archive, RotateCcw, ShieldCheck, Plus, X, Copy, RefreshCw, AlertTriangle } from "lucide-react";
 import { api, errText, type DiagEntry, type Status } from "../api";
@@ -36,6 +36,8 @@ export function SettingsPage() {
             <Toggle label="Mouse buttons" checked={settings.mouseButtonsEnabled} onChange={(v) => patchSettings({ mouseButtonsEnabled: v })} />
             <Toggle label="Mouse movement / position" checked={settings.mouseMoveEnabled} onChange={(v) => patchSettings({ mouseMoveEnabled: v })} />
             <Toggle label="Scroll wheel" checked={settings.scrollEnabled} onChange={(v) => patchSettings({ scrollEnabled: v })} />
+            <Toggle label="Pen / drawing tablet" hint="Pen proximity, contact, pressure, tilt, pen and tablet buttons (Windows Ink-compatible tablets)." checked={settings.penEnabled ?? true} onChange={(v) => patchSettings({ penEnabled: v })} />
+            <Toggle label="Pen mutes the mouse" hint="While the pen is near the tablet, ignore the clicks and cursor movement Windows makes from it, so the mouse rig stays still while you draw." checked={settings.penMutesMouse ?? true} onChange={(v) => patchSettings({ penMutesMouse: v })} />
             <Toggle label="Pause all tracking" checked={settings.trackingPaused} onChange={(v) => patchSettings({ trackingPaused: v })} />
             <Toggle label="Stream-safe mode" hint="Locks rig and preset editing so nothing moves by accident on stream. Live toggles, views, themes, presets, hand overrides, hotkeys and emergency stop keep working." checked={!!settings.streamSafe} onChange={(v) => patchSettings({ streamSafe: v })} />
           </div>
@@ -123,6 +125,8 @@ export function SettingsPage() {
               <span>Input hooks</span><b className={diag.status.hooksActive ? "ok-t" : "bad-t"}>{diag.status.hooksActive ? "Active" : "Inactive"}</b>
               <span>Overlay server</span><b className={diag.status.port ? "ok-t" : "bad-t"}>{diag.status.port ? `127.0.0.1:${diag.status.port}` : "Not running"}</b>
               <span>Connected overlays</span><b>{diag.status.overlayClients}</b>
+              <span>Pen / tablet</span><b className={diag.status.penActive ? "ok-t" : "bad-t"}>{diag.status.penActive ? (diag.status.penDevices?.length ? `${diag.status.penDevices.length} device(s) seen` : "Listening (no pen used yet)") : "Unavailable"}</b>
+              {diag.status.penDevices?.map((d) => <Fragment key={d}><span className="hint">Pen device</span><b className="mono small">{d}</b></Fragment>)}
               <span>Tracked key identities</span><b>{diag.status.relevantKeyCount} (from your mappings)</b>
               <span>Version</span><b>{diag.status.version}</b>
               <span>Data folder</span><b className="mono">{diag.status.dataDir}</b>

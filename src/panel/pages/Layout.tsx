@@ -16,7 +16,7 @@ import { Card, ConfirmButton, Empty, Field, NumberInput, Toggle } from "../compo
 import { Preview } from "../components/Preview";
 import { ViewManager } from "../components/ViewManager";
 import { PoseEditor } from "../components/PoseEditor";
-import { BindingSection, KeyboardModal, LabelSection, MouseModal } from "../components/DeviceTools";
+import { BindingSection, KeyboardModal, LabelSection, MouseModal, TabletModal } from "../components/DeviceTools";
 import { useStore } from "../store";
 
 const CANVAS_PRESETS = [[1920, 1080], [1280, 720], [1000, 560], [800, 450], [1080, 1080], [1080, 1920]];
@@ -34,7 +34,7 @@ export function LayoutEditor() {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [editingPose, setEditingPose] = useState<string | null>(null);
-  const [gen, setGen] = useState<"keyboard" | "mouse" | null>(null);
+  const [gen, setGen] = useState<"keyboard" | "mouse" | "tablet" | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const past = useRef<Preset[]>([]);
   const future = useRef<Preset[]>([]);
@@ -190,6 +190,7 @@ export function LayoutEditor() {
         <Card title="Components" className="rig-tree-card" actions={<>
           <button className="btn small ghost" title="Build a keyboard from individual bound keys" onClick={() => setGen("keyboard")}>Keyboard…</button>
           <button className="btn small ghost" title="Build a mouse from bound parts" onClick={() => setGen("mouse")}>Mouse…</button>
+          <button className="btn small ghost" title="Build a drawing tablet with a stylus that follows the pen" onClick={() => setGen("tablet")}>Tablet…</button>
           <button className="btn small" title="Add a top-level component" onClick={() => addNew(null)}><Plus size={14} /> Add</button>
         </>}>
           {preset.components.length === 0 && <Empty title="No components yet">A component is any part of your rig: a hand, a finger, a sleeve, the mouse, one key… Parts can contain parts.</Empty>}
@@ -240,6 +241,7 @@ export function LayoutEditor() {
         <PoseEditor commit={commit} editing={editingPose} setEditing={setEditingPose} />
         {gen === "keyboard" && <KeyboardModal onClose={() => setGen(null)} commit={commit} />}
         {gen === "mouse" && <MouseModal onClose={() => setGen(null)} commit={commit} />}
+        {gen === "tablet" && <TabletModal onClose={() => setGen(null)} commit={commit} />}
         </div>
 
         <div className="col">

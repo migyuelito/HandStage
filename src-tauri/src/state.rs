@@ -59,6 +59,11 @@ pub struct Settings {
     pub privacy_mode: bool,
     /// Stream-safe mode: the control panel blocks rig/preset editing; live controls keep working.
     pub stream_safe: bool,
+    /// Track pen / drawing tablet input (Raw Input digitizer).
+    pub pen_enabled: bool,
+    /// While the pen is near the tablet, ignore mouse button presses and cursor movement
+    /// (Windows turns pen taps into clicks and moves the cursor with the pen).
+    pub pen_mutes_mouse: bool,
     pub excluded_keys: Vec<String>,
     /// While every key of one of these combos is held, keyboard output is muted.
     pub excluded_combos: Vec<Vec<String>>,
@@ -84,6 +89,8 @@ impl Default for Settings {
             animations_enabled: true,
             privacy_mode: false,
             stream_safe: false,
+            pen_enabled: true,
+            pen_mutes_mouse: true,
             excluded_keys: vec![],
             excluded_combos: vec![],
             hotkeys: vec![
@@ -162,6 +169,10 @@ pub struct AppState {
     pub library: RwLock<Value>,
     pub filter: RwLock<InputFilter>,
     pub held: Mutex<HeldState>,
+    /// Raw Input paths of pen/tablet devices seen this session (for Settings → Diagnostics).
+    pub pen_devices: Arc<RwLock<Vec<String>>>,
+    /// Set when the overlays were reset; the pen processor then resends the current pen state.
+    pub pen_resync: AtomicBool,
     pub tx: broadcast::Sender<Arc<str>>,
     pub port: AtomicU16,
     pub overlay_clients: AtomicUsize,
@@ -189,6 +200,8 @@ impl AppState {
             library: RwLock::new(Value::Null),
             filter: RwLock::new(InputFilter::default()),
             held: Mutex::new(HeldState::default()),
+            pen_devices: Arc::new(RwLock::new(Vec::new())),
+            pen_resync: AtomicBool::new(false),
             tx,
             port: AtomicU16::new(0),
             overlay_clients: AtomicUsize::new(0),
@@ -353,6 +366,7 @@ impl AppState {
         self.settings.write().active_preset_id = id.to_string();
         self.save_settings()?;
         self.rebuild_filter();
+        self.pen_resync.store(true, Ordering::SeqCst);
         self.broadcast_raw(r#"{"t":"reset"}"#);
         self.broadcast_config();
         Ok(())
@@ -476,6 +490,7 @@ impl AppState {
     /// Clears held state everywhere (used on pause / preset switch).
     pub fn reset_inputs(&self) {
         *self.held.lock() = HeldState::default();
+        self.pen_resync.store(true, Ordering::SeqCst);
         self.broadcast_raw(r#"{"t":"reset"}"#);
     }
 
@@ -517,6 +532,8 @@ impl AppState {
             "overlayClients": self.overlay_clients.load(Ordering::Relaxed),
             "panelClients": self.panel_clients.load(Ordering::Relaxed),
             "relevantKeyCount": self.filter.read().relevant.len(),
+            "penActive": crate::input::pen_active(),
+            "penDevices": *self.pen_devices.read(),
             "dataDir": self.data_dir.to_string_lossy(),
             "version": env!("CARGO_PKG_VERSION"),
         })

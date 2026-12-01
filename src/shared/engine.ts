@@ -15,6 +15,10 @@ import { HandController, type HandPose } from "./hands";
 import { clipTime, sampleTrack, type ClipSample } from "./clips";
 import type { Asset, Clip, ClipTrack, Easing, InputEvent, Library, LiveSettings, Mapping, Preset, Trigger } from "./types";
 
+/** Live pen state (x/y 0..1 across the tablet; kept after the pen leaves). */
+export interface PenNow { near: boolean; contact: boolean; pressure: number; x: number; y: number; tiltX: number; tiltY: number; buttons: Set<string> }
+const PEN_REST = (): PenNow => ({ near: false, contact: false, pressure: 0, x: 0.5, y: 0.5, tiltX: 0, tiltY: 0, buttons: new Set() });
+
 export interface MappingRuntime {
   cond: boolean;      // trigger condition currently true
   since: number;      // last activation time (ms)
@@ -68,6 +72,8 @@ export function bindMappings(p: Preset): Mapping[] {
     const trigger: Trigger =
       b.kind === "key" ? { type: "key", key: b.code }
       : b.kind === "mouse" ? (b.button === "any" ? { type: "mouseAny" } : { type: "mouse", button: b.button })
+      : b.kind === "pen" ? { type: "pen", state: b.state, minPressure: b.minPressure }
+      : b.kind === "penButton" ? { type: "penButton", button: b.button }
       : { type: "wheel", dir: b.dir };
     out.push({
       id: `bind:${c.id}`, name: `${c.name} (bound)`, enabled: true, trigger, componentId: c.id, poseId: null, clipId: null, artSetId: null,
@@ -108,6 +114,9 @@ export class Engine {
   /** Last press/release time per key and last mouse activity (used by hand routing). */
   keyTimes = new Map<string, number>();
   lastMouseActivity = -Infinity;
+  pen: PenNow = PEN_REST();
+  /** Last pen report time (hand routing tie-break). */
+  lastPenActivity = -Infinity;
   /** One routing state machine per hand of the live view. */
   hands = new Map<string, HandController>();
   private handsKey = "";
@@ -211,6 +220,14 @@ export class Engine {
         if (h) h.override = ev.anchor && h.anchor(ev.anchor) ? ev.anchor : null;
         break;
       }
+      case "pen":
+        this.pen = {
+          near: ev.near, contact: ev.contact, pressure: Math.max(0, Math.min(1, ev.pressure)),
+          // privacy mode sends no position: keep the last one
+          x: ev.x ?? this.pen.x, y: ev.y ?? this.pen.y, tiltX: ev.tiltX, tiltY: ev.tiltY, buttons: new Set(ev.buttons),
+        };
+        this.lastPenActivity = now;
+        break;
       case "held":
         this.keys = new Set(ev.keys);
         this.buttons = new Set(ev.buttons);
@@ -222,6 +239,8 @@ export class Engine {
         this.anyCount = 0;
         this.keyTimes.clear();
         this.lastMouseActivity = -Infinity;
+        this.pen = PEN_REST();
+        this.lastPenActivity = -Infinity;
         for (const r of this.rt.values()) {
           r.cond = false; r.until = 0; r.toggled = false; r.releaseUntil = 0;
         }
@@ -250,6 +269,11 @@ export class Engine {
         return !!h && h.target === t.anchorId && (t.state === "moving" ? h.moving : !h.moving);
       }
       case "mouseMove": return now - this.lastMove < (this.preset?.mouse.idleMs ?? 300);
+      case "pen":
+        if (t.state === "near") return this.pen.near;
+        if (t.state === "hover") return this.pen.near && !this.pen.contact;
+        return this.pen.contact && this.pen.pressure >= t.minPressure;
+      case "penButton": return this.pen.buttons.has(t.button);
       default: return false; // wheel + manual are impulses
     }
   }
@@ -321,7 +345,7 @@ export class Engine {
       r.cond = c;
     }
     this.handsBusy = false;
-    const inp = { keys: this.keys, keyTimes: this.keyTimes, groupKeys: this.groupKeys, mouseButtonsDown: this.buttons.size > 0, lastMouse: this.lastMouseActivity };
+    const inp = { keys: this.keys, keyTimes: this.keyTimes, groupKeys: this.groupKeys, mouseButtonsDown: this.buttons.size > 0, lastMouse: this.lastMouseActivity, penNear: this.pen.near, lastPen: this.lastPenActivity };
     for (const h of this.hands.values()) if (h.update(now, inp)) this.handsBusy = true;
     this.updatePlays(now);
   }
@@ -517,6 +541,11 @@ export class Engine {
     const nx = ((this.pos.x - b.x) / Math.max(1, b.w)) * 2 - 1;
     const ny = ((this.pos.y - b.y) / Math.max(1, b.h)) * 2 - 1;
     return { x: shape(Math.max(-1, Math.min(1, nx))), y: shape(Math.max(-1, Math.min(1, ny))) };
+  }
+
+  /** Pen position mapped into [-1, 1] across the tablet surface. */
+  penNormalized(): { x: number; y: number } {
+    return { x: this.pen.x * 2 - 1, y: this.pen.y * 2 - 1 };
   }
 
   /** Mappings currently active (for the editor's live highlighting). */

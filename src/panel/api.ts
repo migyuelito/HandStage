@@ -11,6 +11,8 @@ export interface Status {
   overlayClients: number;
   panelClients: number;
   relevantKeyCount: number;
+  penActive: boolean;
+  penDevices: string[];
   dataDir: string;
   version: string;
 }

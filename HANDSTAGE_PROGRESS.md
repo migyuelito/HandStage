@@ -1,8 +1,28 @@
 # HandStage — Progress
 
-Last updated: 2026-11-30 · **Phase 7 (Streaming integration, stability, polish): complete, awaiting review.** Phase 6 approved and committed (`f1efaa6`).
+Last updated: 2026-12-01 · **Phase 8 (Drawing and tablet input): complete, awaiting review.** Phase 7 approved and committed (`2351a7d`).
 
-## Phase 7 — completed ✅
+## Phase 8 — completed ✅
+| Item | Where | Verified by |
+|---|---|---|
+| Pen backend: Raw Input HID digitizer (global, INPUTSINK), decoded with hid.dll `HidP_*`; proximity, contact, pressure, tilt X/Y, barrel, eraser/invert, tablet buttons (HID button page); device arrival/removal | `src-tauri/src/input/pen.rs` (`raw`) | desktop e2e with Windows' synthetic pen (real Raw Input path) |
+| Pen tracker: discrete changes immediately, motion throttled to the cursor rate, 1 s quiet → leave, resync after overlay reset/connect | `pen.rs` (`PenTracker`), `input/mod.rs` | Rust unit tests + e2e |
+| Pause / pen off → one neutral "away" state; privacy mode drops pen position | `input/mod.rs` | Rust unit test (message) |
+| Pen mutes the mouse: while the pen is near, mouse presses and cursor broadcasts are ignored (releases always pass) | `input/mod.rs`, `state.rs` (`pen_mutes_mouse`) | e2e: click while near → nothing; after leave → `m left 1/0` |
+| Protocol `t:"x", dev:"pen"` (full state per message), `toInput` | `types.ts`, `connection.ts` | unit tests |
+| Engine: pen state; triggers `pen` (near / hover / contact + min pressure) and `penButton`; bindings `pen` / `penButton`; reset clears the pen | `engine.ts`, `schema.ts` | unit tests |
+| Hand routing rule "pen is near the tablet" (newest-input tie-break includes the pen) | `hands.ts`, Hands page | unit test |
+| Pen follow: a part tracks the pen across the tablet while near, leans with tilt, dips with pressure | `renderer.ts`, Timing & Follow page | overlay check in the browser |
+| Drawing tablet generator (body, drawing area, express keys, stylus + pen, nib, barrel button) | `devices.ts` (`generateTablet`), Rig Editor → Tablet… | unit test + overlay check |
+| Pen grip / pen pressing poses with mappings for template hands | `poses.ts` (`addPenGripPoses`), Poses → Pen grip | unit test |
+| Panel: pen triggers + bindings, Settings toggles + pen device diagnostics, Live Preview simulated pen pad + real pen readout | `Mapping.tsx`, `DeviceTools.tsx`, `Settings.tsx`, `LivePreview.tsx` | UI check in the browser |
+| Fix (pre-existing): dialogs rendered under the Rig Editor canvas; modals now use a portal | `ui.tsx` | UI check |
+
+**Phase 8 known issues:** no physical tablet tested (none available); Wintab-only drivers, twist, touch rings and touch are not read; Windows' synthetic pen reports screen pixels in a 0–32767 range, so its normalized position is small (real tablets report across their area). Details in `docs/TABLETS.md`. No regressions: all earlier tests pass; keyboard and mouse verified on the new build.
+
+---
+
+## Phase 7 (approved)
 | Item | Where | Verified by |
 |---|---|---|
 | Stream-safe mode: locks rig/preset editing in the panel (toast explains why); live toggles, views, themes, presets, hand overrides, hotkeys and emergency stop keep working. Top-bar button, Settings toggle, hotkey action and tray item | `state.rs`, `actions.rs` (`toggleStreamSafe`), `lib.rs` (tray), `store.ts`, `App.tsx`, `Settings.tsx`, `Hotkeys.tsx` | desktop e2e (hotkey flips the saved setting on/off) |
@@ -130,7 +150,7 @@ Phase 1 covered roadmap P0 (rig foundation) plus the core of P1 (component edito
 ~~Stream-safe mode~~ (done in Phase 7) · context menus · simple/advanced toggle · pivot drag handle on canvas · multi-select · copy/paste between presets.
 
 ## Not started (later phases, unchanged)
-Rig export extras (P7) · device abstraction (P8).
+Rig export extras (P7).
 
 ## Bugs / issues
 | # | Severity | Status | Issue |
@@ -145,7 +165,7 @@ Rig export extras (P7) · device abstraction (P8).
 None found. All 30 pre-existing tests pass unchanged in meaning (engine tests were ported to component ids). The renderer comparison against the previous commit matched to the pixel, and hotkeys, overlay connection and live config work end to end.
 
 ## Testing status
-106 TypeScript tests (engine 19, rig 15, rig operations 7, views 7, poses 9, hands 19, devices 12, clips 14, rig health 4) · 19 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
+116 TypeScript tests (engine 19, rig 15, rig operations 7, views 7, poses 9, hands 19, devices 12, clips 14, rig health 4, pen 10) · 25 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
 
 ## Known limitations (new this phase)
 Transforms compose without shear; attachment points carry position only (no rotation); art-less groups show their canvas box only when selected. Full list in docs/LIMITATIONS.md.

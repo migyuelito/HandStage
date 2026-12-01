@@ -16,6 +16,8 @@ const strOrNull = (v: unknown) => (typeof v === "string" && v ? v : null);
 const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 const obj = (v: unknown): Record<string, any> => (v && typeof v === "object" && !Array.isArray(v) ? (v as any) : {});
 
+const penState = (v: unknown) => (v === "hover" || v === "contact" ? v : "near");
+
 export function normalizeTrigger(t: any): Trigger {
   const o = obj(t);
   switch (o.type) {
@@ -27,6 +29,8 @@ export function normalizeTrigger(t: any): Trigger {
     case "wheel": return { type: "wheel", dir: ["up", "down", "left", "right", "any"].includes(o.dir) ? o.dir : "up" };
     case "mouseAny": return { type: "mouseAny" };
     case "mouseMove": return { type: "mouseMove" };
+    case "pen": return { type: "pen", state: penState(o.state), minPressure: num(o.minPressure, 0, 0, 1) };
+    case "penButton": return { type: "penButton", button: str(o.button, "barrel") || "barrel" };
     case "manual": return { type: "manual" };
     case "hand": return { type: "hand", handId: str(o.handId), anchorId: str(o.anchorId), state: o.state === "at" ? "at" : "moving" };
     default: return { type: "manual" };
@@ -105,6 +109,9 @@ export function normalizeComponent(c: any): Component {
       rotate: num(f.rotate, 0, -90, 90),
       invertX: bool(f.invertX, false),
       invertY: bool(f.invertY, false),
+      source: f.source === "pen" ? "pen" : "mouse",
+      tilt: num(f.tilt, 0, -2, 2),
+      pressure: num(f.pressure, 0, -500, 500),
     },
     bind: normalizeBind(o.bind),
     press: normalizePress(o.press),
@@ -117,6 +124,8 @@ export function normalizeBind(b: unknown): DeviceBind | null {
   if (o.kind === "key" && str(o.code)) return { kind: "key", code: str(o.code) };
   if (o.kind === "mouse") return { kind: "mouse", button: ["left", "right", "middle", "x1", "x2", "any"].includes(o.button) ? o.button : "left" };
   if (o.kind === "wheel") return { kind: "wheel", dir: ["up", "down", "left", "right", "any"].includes(o.dir) ? o.dir : "any" };
+  if (o.kind === "pen") return { kind: "pen", state: penState(o.state), minPressure: num(o.minPressure, 0, 0, 1) };
+  if (o.kind === "penButton") return { kind: "penButton", button: str(o.button, "barrel") || "barrel" };
   return null;
 }
 
@@ -226,6 +235,7 @@ export function normalizeRouteWhen(w: any): RouteWhen {
   const o = obj(w);
   if (o.type === "zone") return { type: "zone", groupId: str(o.groupId) };
   if (o.type === "key") return { type: "key", key: str(o.key, "Space") };
+  if (o.type === "pen") return { type: "pen" };
   return { type: "mouse" };
 }
 

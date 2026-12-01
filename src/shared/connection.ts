@@ -96,6 +96,9 @@ export function toInput(m: ServerMessage): InputEvent | null {
     case "hand": return { type: "hand", hand: m.hand, anchor: m.anchor };
     case "held": return { type: "held", keys: m.keys, buttons: m.buttons, any: m.any };
     case "reset": return { type: "reset" };
+    case "x":
+      if (m.dev !== "pen" || !m.s) return null; // unknown devices are ignored (newer server, older overlay)
+      return { type: "pen", near: m.s.r === 1, contact: m.s.c === 1, pressure: m.s.p ?? 0, x: m.s.x, y: m.s.y, tiltX: m.s.tx ?? 0, tiltY: m.s.ty ?? 0, buttons: m.s.b ?? [] };
     default: return null;
   }
 }
