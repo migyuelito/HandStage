@@ -9,6 +9,7 @@ import { Card, ConfirmButton, Empty, Field, KeyCapture, Modal, NumberInput, Sele
 import { Preview } from "../components/Preview";
 import { VirtualKeyboard } from "../components/VirtualKeyboard";
 import { useStore } from "../store";
+import { componentOptions, componentPath, descendants, indexRig } from "../../shared/rig";
 
 export function triggerLabel(t: Trigger, p: Preset): string {
   switch (t.type) {
@@ -63,14 +64,16 @@ export function MappingPage() {
 
   if (!preset) return null;
   const sel = preset.mappings.find((m) => m.id === selId) ?? null;
+  const rigIdx = indexRig(preset.components);
+  const inFilter = elFilter ? new Set([elFilter, ...descendants(rigIdx, elFilter)]) : null;
   const list = preset.mappings.filter(
-    (m) => (!elFilter || m.elementId === elFilter) && (!q || `${m.name} ${triggerLabel(m.trigger, preset)}`.toLowerCase().includes(q.toLowerCase())),
+    (m) => (!inFilter || inFilter.has(m.componentId)) && (!q || `${m.name} ${triggerLabel(m.trigger, preset)}`.toLowerCase().includes(q.toLowerCase())),
   );
   const update = (id: string, fn: (m: Mapping) => void) => editPreset((p) => { const m = p.mappings.find((x) => x.id === id); if (m) fn(m); });
 
   const add = () => {
-    const el = preset.elements.find((e) => e.id === elFilter) ?? preset.elements[0];
-    const m = defaultMapping({ name: "New mapping", elementId: el?.id ?? "", layerId: el?.layers[el.layers.length - 1]?.id ?? "", trigger: { type: "key", key: "Space" } });
+    const target = elFilter || (preset.components.find((c) => c.assetId) ?? preset.components[0])?.id || "";
+    const m = defaultMapping({ name: "New mapping", componentId: target, trigger: { type: "key", key: "Space" } });
     editPreset((p) => { p.mappings.push(m); }, { immediate: true });
     setSelId(m.id);
   };
@@ -85,25 +88,23 @@ export function MappingPage() {
         <div className="row gap">
           <button className="btn" onClick={() => setGroupsOpen(true)}><Users size={16} /> Key groups ({preset.groups.length})</button>
           <button className="btn ghost" onClick={() => setJsonOpen(true)} title="Advanced: edit the preset as JSON"><Code2 size={16} /> Advanced</button>
-          <button className="btn primary" onClick={add} disabled={!preset.elements.length}><Plus size={16} /> New mapping</button>
+          <button className="btn primary" onClick={add} disabled={!preset.components.length}><Plus size={16} /> New mapping</button>
         </div>
       </div>
-      {!preset.elements.length && <div className="banner warn"><AlertTriangle size={16} /> Add an element with at least one layer in the Layout Editor first — mappings need a target.</div>}
+      {!preset.components.length && <div className="banner warn"><AlertTriangle size={16} /> Add a component in the Rig Editor first — mappings need a target.</div>}
 
       <div className="map-layout">
         <div className="col">
           <div className="toolbar">
             <span className="search"><Search size={15} /><input placeholder="Search mappings…" value={q} onChange={(e) => setQ(e.target.value)} /></span>
             <select value={elFilter} onChange={(e) => setElFilter(e.target.value)}>
-              <option value="">All elements</option>
-              {preset.elements.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+              <option value="">All components</option>
+              {componentOptions(preset.components).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </div>
           <div className="map-list">
             {list.length === 0 && <Empty title="No mappings yet">Create one with “New mapping”.</Empty>}
             {list.map((m) => {
-              const el = preset.elements.find((e) => e.id === m.elementId);
-              const ly = el?.layers.find((l) => l.id === m.layerId);
               const problems = mappingProblems(m, preset, library);
               return (
                 <button key={m.id} className={`map-row ${m.id === selId ? "sel" : ""} ${active.has(m.id) ? "live" : ""} ${m.enabled ? "" : "off"}`} onClick={() => setSelId(m.id)}>
@@ -111,7 +112,7 @@ export function MappingPage() {
                   <span className="map-arrow">→</span>
                   <span className="map-target">
                     <strong>{m.name}</strong>
-                    <span className="hint">{el?.name ?? "?"} › {ly?.name ?? "?"} · {m.mode} · {m.behavior} · P{m.priority}</span>
+                    <span className="hint">{rigIdx.byId.has(m.componentId) ? componentPath(rigIdx, m.componentId) : "?"} · {m.mode} · {m.behavior} · P{m.priority}</span>
                   </span>
                   {problems.length > 0 && <AlertTriangle size={15} className="warn-icon" />}
                 </button>
@@ -143,7 +144,6 @@ export function MappingPage() {
 
 function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m: Mapping; preset: Preset; update: (fn: (m: Mapping) => void) => void; onDuplicate: () => void; onDelete: () => void; onTest: () => void }) {
   const library = useStore((s) => s.library);
-  const el = preset.elements.find((e) => e.id === m.elementId);
   const problems = mappingProblems(m, preset, library);
   const t = m.trigger;
   return (
@@ -190,13 +190,9 @@ function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m
       <div className="editor-section">
         <h4>Show…</h4>
         <div className="grid2">
-          <Field label="Element">
-            <Select value={m.elementId} onChange={(id) => update((x) => { x.elementId = id; const e = preset.elements.find((e) => e.id === id); x.layerId = e?.layers[e.layers.length - 1]?.id ?? ""; })}
-              options={[{ value: "", label: "Choose…" }, ...preset.elements.map((e) => ({ value: e.id, label: e.name }))]} />
-          </Field>
-          <Field label="Layer">
-            <Select value={m.layerId} onChange={(id) => update((x) => { x.layerId = id; })}
-              options={[{ value: "", label: "Choose…" }, ...(el?.layers ?? []).map((l) => ({ value: l.id, label: l.name }))]} />
+          <Field label="Component" hint="Moving a part also moves everything attached to it">
+            <Select value={m.componentId} onChange={(id) => update((x) => { x.componentId = id; })}
+              options={[{ value: "", label: "Choose…" }, ...componentOptions(preset.components)]} />
           </Field>
           <Field label="How">
             <Select value={m.mode} onChange={(v) => update((x) => { x.mode = v; })}

@@ -46,6 +46,9 @@ Test date: 2026-11-30 · Windows 11 Pro (build 26300) · Intel i9-13900K · Node
 
 Not verified in this pass: saving frame-editor changes through the native app (the dev shim doesn't persist; the Rust validator and merge path are unit-tested).
 
+## Phase 1 — component & rig foundation
+See HANDSTAGE_TEST_PLAN.md › Phase 1 results: 41 TS + 13 Rust tests, a pixel-identical old-vs-new render comparison, Rig Editor e2e, and hotkey-driven desktop e2e.
+
 ## Not verified automatically
 
 These were implemented and compile and type-check, but were not driven end-to-end in the native window:

@@ -1,20 +1,25 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Plus, Trash2, Eye, EyeOff, Lock, Unlock, ArrowUp, ArrowDown, Undo2, Redo2, Home, AlignCenterHorizontal,
-  AlignCenterVertical, AlignStartVertical, AlignEndVertical, AlignStartHorizontal, AlignEndHorizontal, FlipHorizontal, Copy,
+  Plus, Trash2, Eye, EyeOff, Lock, Unlock, ArrowUp, ArrowDown, Undo2, Redo2, Home, Copy, Group, Ungroup,
+  IndentIncrease, IndentDecrease, AlignCenterHorizontal, AlignCenterVertical, Link2, Link2Off, CornerDownRight,
 } from "lucide-react";
 import type { Renderer } from "../../shared/renderer";
-import { defaultElement, defaultLayer, uid } from "../../shared/schema";
-import type { ElementDef, Preset } from "../../shared/types";
+import { computeWorlds, indexRig, localFromWorld } from "../../shared/rig";
+import {
+  addComponent, deleteSubtree, duplicateSubtree, groupComponent, indent, isLocked, moveAmongSiblings, outdent,
+  reparentKeepWorld, setAllLocked, ungroup,
+} from "../../shared/rigOps";
+import { uid } from "../../shared/schema";
+import type { Component, Preset } from "../../shared/types";
 import { AssetPicker } from "../components/AssetPicker";
 import { Card, ConfirmButton, Empty, Field, NumberInput, Toggle } from "../components/ui";
 import { Preview } from "../components/Preview";
 import { useStore } from "../store";
 
-const CANVAS_PRESETS = [
-  [1920, 1080], [1280, 720], [1000, 560], [800, 450], [1080, 1080], [1080, 1920],
-];
+const CANVAS_PRESETS = [[1920, 1080], [1280, 720], [1000, 560], [800, 450], [1080, 1080], [1080, 1920]];
+const TYPES = ["group", "sprite", "hand", "palm", "finger", "joint", "sleeve", "accessory", "mouse", "mouse button", "keyboard", "key", "effect"];
 
+/** Rig editor: component tree + properties + direct manipulation on the canvas. */
 export function LayoutEditor() {
   const { preset, editPreset, setPreset } = useStore();
   const [renderer, setRenderer] = useState<Renderer | null>(null);
@@ -24,6 +29,7 @@ export function LayoutEditor() {
   const [guides, setGuides] = useState(true);
   const [checker, setChecker] = useState(true);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const [dragOver, setDragOver] = useState<string | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const past = useRef<Preset[]>([]);
   const future = useRef<Preset[]>([]);
@@ -36,6 +42,7 @@ export function LayoutEditor() {
     return () => ro.disconnect();
   }, []);
 
+  // ---- undo / redo (whole-preset snapshots) ----
   const snapshot = useCallback(() => {
     const p = useStore.getState().preset;
     if (!p) return;
@@ -46,23 +53,24 @@ export function LayoutEditor() {
   }, []);
   const commit = useCallback((fn: (p: Preset) => void) => { snapshot(); editPreset(fn); }, [snapshot, editPreset]);
   const undo = useCallback(() => {
-    const prev = past.current.pop();
-    const cur = useStore.getState().preset;
+    const prev = past.current.pop(), cur = useStore.getState().preset;
     if (!prev || !cur) return;
     future.current.push(structuredClone(cur));
     setPreset(prev);
     force((x) => x + 1);
   }, [setPreset]);
   const redo = useCallback(() => {
-    const next = future.current.pop();
-    const cur = useStore.getState().preset;
+    const next = future.current.pop(), cur = useStore.getState().preset;
     if (!next || !cur) return;
     past.current.push(structuredClone(cur));
     setPreset(next);
     force((x) => x + 1);
   }, [setPreset]);
 
-  // Keyboard: undo/redo + arrow nudge.
+  const idx = useMemo(() => indexRig(preset?.components ?? []), [preset]);
+  const worlds = useMemo(() => computeWorlds(idx), [idx]);
+
+  // keyboard: undo/redo, arrow nudge, delete is intentionally not bound
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName;
@@ -70,15 +78,16 @@ export function LayoutEditor() {
       if (e.ctrlKey && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
       if (e.ctrlKey && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); return; }
       if (!selId || !e.key.startsWith("Arrow")) return;
+      const p = useStore.getState().preset;
+      if (!p || isLocked(p, selId)) return;
       e.preventDefault();
       const step = e.shiftKey ? 10 : 1;
-      commit((p) => {
-        const el = p.elements.find((x) => x.id === selId);
-        if (!el || el.locked) return;
-        if (e.key === "ArrowLeft") el.x -= step;
-        if (e.key === "ArrowRight") el.x += step;
-        if (e.key === "ArrowUp") el.y -= step;
-        if (e.key === "ArrowDown") el.y += step;
+      commit((d) => {
+        const c = d.components.find((x) => x.id === selId)!;
+        if (e.key === "ArrowLeft") c.x -= step;
+        if (e.key === "ArrowRight") c.x += step;
+        if (e.key === "ArrowUp") c.y -= step;
+        if (e.key === "ArrowDown") c.y += step;
       });
     };
     window.addEventListener("keydown", k);
@@ -89,31 +98,40 @@ export function LayoutEditor() {
   const cw = preset.canvas.width, ch = preset.canvas.height;
   const k = size.w && size.h ? Math.min(size.w / cw, size.h / ch) : 1;
   const ox = (size.w - cw * k) / 2, oy = (size.h - ch * k) / 2;
-  const sel = preset.elements.find((e) => e.id === selId) ?? null;
-  const snapV = (v: number) => (snap && grid > 1 ? Math.round(v / grid) * grid : Math.round(v));
-  const updEl = (id: string, fn: (e: ElementDef) => void) => editPreset((p) => { const e = p.elements.find((x) => x.id === id); if (e) fn(e); });
+  const sel = preset.components.find((c) => c.id === selId) ?? null;
+  const snapV = (v: number) => (snap && grid > 1 ? Math.round(v / grid) * grid : Math.round(v * 10) / 10);
+  const upd = (id: string, fn: (c: Component) => void) => editPreset((p) => { const c = p.components.find((x) => x.id === id); if (c) fn(c); });
+  const commitC = (id: string, fn: (c: Component) => void) => commit((p) => { const c = p.components.find((x) => x.id === id); if (c) fn(c); });
+  const allLocked = preset.components.length > 0 && preset.components.every((c) => c.locked);
 
-  const startDrag = (e: React.PointerEvent, el: ElementDef, kind: "move" | "scale" | "rotate") => {
+  // ---- canvas manipulation ----
+  const startDrag = (e: React.PointerEvent, c: Component, kind: "move" | "scale" | "rotate") => {
     e.stopPropagation();
     e.preventDefault();
-    setSelId(el.id);
-    if (el.locked) return;
+    setSelId(c.id);
+    if (isLocked(preset, c.id)) return;
     snapshot();
-    const startX = e.clientX, startY = e.clientY;
-    const start = { x: el.x, y: el.y, scale: el.scale, rotation: el.rotation };
+    const parent = c.parentId ? idx.byId.get(c.parentId) : undefined;
+    const pw = parent ? worlds.get(parent.id) : undefined;
+    const w0 = worlds.get(c.id)!;
+    const sx = e.clientX, sy = e.clientY;
     const rect = hostRef.current!.getBoundingClientRect();
-    const cx = rect.left + ox + el.x * k, cy = rect.top + oy + el.y * k;
-    const d0 = Math.hypot(startX - cx, startY - cy) || 1;
+    const cx = rect.left + ox + w0.x * k, cy = rect.top + oy + w0.y * k;
+    const d0 = Math.hypot(sx - cx, sy - cy) || 1;
+    const start = { scaleX: c.scaleX, scaleY: c.scaleY };
     const move = (ev: PointerEvent) => {
       if (kind === "move") {
-        updEl(el.id, (x) => { x.x = snapV(start.x + (ev.clientX - startX) / k); x.y = snapV(start.y + (ev.clientY - startY) / k); });
+        const target = { ...w0, x: w0.x + (ev.clientX - sx) / k, y: w0.y + (ev.clientY - sy) / k };
+        const l = localFromWorld(c, parent, pw, target);
+        upd(c.id, (x) => { x.x = snapV(l.x); x.y = snapV(l.y); });
       } else if (kind === "scale") {
-        const d = Math.hypot(ev.clientX - cx, ev.clientY - cy);
-        updEl(el.id, (x) => { x.scale = Math.max(0.05, Math.round(start.scale * (d / d0) * 100) / 100); });
+        const f = Math.max(0.02, Math.hypot(ev.clientX - cx, ev.clientY - cy) / d0);
+        upd(c.id, (x) => { x.scaleX = Math.round(start.scaleX * f * 100) / 100 || 0.01; x.scaleY = Math.round(start.scaleY * f * 100) / 100 || 0.01; });
       } else {
         let a = (Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180) / Math.PI + 90;
         if (ev.shiftKey || snap) a = Math.round(a / 5) * 5;
-        updEl(el.id, (x) => { x.rotation = ((a + 540) % 360) - 180; });
+        const l = localFromWorld(c, parent, pw, { ...w0, rotation: a });
+        upd(c.id, (x) => { x.rotation = Math.round((((l.rotation + 540) % 360) - 180) * 10) / 10; });
       }
     };
     const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
@@ -121,65 +139,126 @@ export function LayoutEditor() {
     window.addEventListener("pointerup", up);
   };
 
-  const align = (how: string) => {
-    if (!sel || !renderer) return;
-    const b = renderer.elementBox(sel);
-    const hw = (b.w * sel.scale) / 2, hh = (b.h * sel.scale) / 2;
-    commit((p) => {
-      const e = p.elements.find((x) => x.id === sel.id)!;
-      if (how === "cx") e.x = cw / 2;
-      if (how === "cy") e.y = ch / 2;
-      if (how === "l") e.x = hw;
-      if (how === "r") e.x = cw - hw;
-      if (how === "t") e.y = hh;
-      if (how === "b") e.y = ch - hh;
-      e.x = Math.round(e.x); e.y = Math.round(e.y);
-    });
+  const center = (axis: "x" | "y") => {
+    if (!sel) return;
+    const parent = sel.parentId ? idx.byId.get(sel.parentId) : undefined;
+    const w = worlds.get(sel.id)!;
+    const l = localFromWorld(sel, parent, parent ? worlds.get(parent.id) : undefined, { ...w, [axis]: axis === "x" ? cw / 2 : ch / 2 });
+    commitC(sel.id, (c) => { c.x = Math.round(l.x); c.y = Math.round(l.y); });
   };
+
+  const addNew = (parentId: string | null) => {
+    const parentW = parentId ? worlds.get(parentId) : undefined;
+    let id = "";
+    commit((p) => { id = addComponent(p, { name: parentId ? "New part" : `Component ${p.components.length + 1}`, type: parentId ? "sprite" : "group", parentId, x: parentW ? 0 : Math.round(cw / 2), y: parentW ? 0 : Math.round(ch / 2) }).id; });
+    setSelId(id);
+  };
+
+  // boxes: every component with art, plus the selected component (groups too)
+  const boxes = idx.order.filter((c) => worlds.get(c.id)?.visible && (c.assetId || c.id === selId));
+  const selWorld = sel ? worlds.get(sel.id) : undefined;
 
   return (
     <div>
       <div className="page-head">
         <div>
-          <h1>Layout Editor</h1>
-          <p className="sub">Drag to move · corner handle to scale · top handle to rotate · arrows to nudge (Shift = 10px) · Ctrl+Z / Ctrl+Y.</p>
+          <h1>Rig Editor</h1>
+          <p className="sub">Build rigs from any number of parts. Drag to move · corner handle to scale · top handle to rotate · arrows nudge (Shift = 10px) · Ctrl+Z / Ctrl+Y. Drag parts in the tree onto another part to attach them.</p>
         </div>
         <div className="row gap">
           <button className="btn small" onClick={undo} disabled={!past.current.length}><Undo2 size={15} /> Undo</button>
           <button className="btn small" onClick={redo} disabled={!future.current.length}><Redo2 size={15} /> Redo</button>
-          <button className="btn small" title="Move every element back to its saved home position" onClick={() => commit((p) => p.elements.forEach((e) => Object.assign(e, { x: e.home.x, y: e.home.y, scale: e.home.scale, rotation: e.home.rotation })))}><Home size={15} /> Reset layout</button>
-          <button className="btn small" title="Remember current positions as home (used by Reset layout and its hotkey)" onClick={() => commit((p) => p.elements.forEach((e) => { e.home = { x: e.x, y: e.y, scale: e.scale, rotation: e.rotation }; }))}>Save as home</button>
+          <button className="btn small" title={allLocked ? "Unlock every part" : "Lock every part against accidental edits"} onClick={() => commit((p) => setAllLocked(p, !allLocked))}>{allLocked ? <Unlock size={15} /> : <Lock size={15} />} {allLocked ? "Unlock rig" : "Lock rig"}</button>
+          <button className="btn small" title="Move every part back to its saved home pose" onClick={() => commit((p) => p.components.forEach((c) => Object.assign(c, { x: c.home.x, y: c.home.y, rotation: c.home.rotation, scaleX: c.home.scaleX, scaleY: c.home.scaleY })))}><Home size={15} /> Reset layout</button>
+          <button className="btn small" title="Remember the current pose as home (used by Reset layout and its hotkey)" onClick={() => commit((p) => p.components.forEach((c) => { c.home = { x: c.x, y: c.y, rotation: c.rotation, scaleX: c.scaleX, scaleY: c.scaleY }; }))}>Save as home</button>
         </div>
       </div>
 
-      <div className="layout-layout">
+      <div className="rig-layout">
+        <Card title="Components" className="rig-tree-card" actions={<>
+          <button className="btn small" title="Add a top-level component" onClick={() => addNew(null)}><Plus size={14} /> Add</button>
+        </>}>
+          {preset.components.length === 0 && <Empty title="No components yet">A component is any part of your rig: a hand, a finger, a sleeve, the mouse, one key… Parts can contain parts.</Empty>}
+          <div className={`rig-tree ${dragOver === "__root" ? "drop-root" : ""}`}
+            onDragOver={(e) => { e.preventDefault(); setDragOver("__root"); }}
+            onDragLeave={() => setDragOver(null)}
+            onDrop={(e) => { e.preventDefault(); setDragOver(null); const id = e.dataTransfer.getData("text/hs-comp"); if (id) commit((p) => { reparentKeepWorld(p, id, null); }); }}>
+            {idx.order.map((c) => {
+              const depth = idx.depth.get(c.id) ?? 0;
+              const locked = isLocked(preset, c.id);
+              return (
+                <div key={c.id} className={`tree-row ${c.id === selId ? "sel" : ""} ${dragOver === c.id ? "drop" : ""} ${c.visible ? "" : "dim"}`}
+                  style={{ paddingLeft: 6 + depth * 16 }}
+                  draggable
+                  onDragStart={(e) => { e.dataTransfer.setData("text/hs-comp", c.id); e.stopPropagation(); }}
+                  onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(c.id); }}
+                  onDragLeave={() => setDragOver(null)}
+                  onDrop={(e) => {
+                    e.preventDefault(); e.stopPropagation(); setDragOver(null);
+                    const id = e.dataTransfer.getData("text/hs-comp");
+                    if (id && id !== c.id) commit((p) => { reparentKeepWorld(p, id, c.id); });
+                  }}
+                  onClick={() => setSelId(c.id)}>
+                  {depth > 0 && <CornerDownRight size={12} className="muted" />}
+                  <span className="tree-name">{c.name}</span>
+                  <span className="tree-type">{c.type}</span>
+                  <button className="icon-btn small" title={c.locked ? "Unlock" : "Lock"} onClick={(e) => { e.stopPropagation(); commitC(c.id, (x) => { x.locked = !x.locked; }); }}>{c.locked ? <Lock size={13} /> : locked ? <Lock size={13} className="muted" /> : <Unlock size={13} />}</button>
+                  <button className="icon-btn small" title={c.visible ? "Hide" : "Show"} onClick={(e) => { e.stopPropagation(); commitC(c.id, (x) => { x.visible = !x.visible; }); }}>{c.visible ? <Eye size={13} /> : <EyeOff size={13} />}</button>
+                </div>
+              );
+            })}
+          </div>
+          {sel && (
+            <div className="tree-tools">
+              <button className="icon-btn small" title="Add child part" onClick={() => addNew(sel.id)}><Plus size={15} /></button>
+              <button className="icon-btn small" title="Move up (draw on top)" onClick={() => commit((p) => { moveAmongSiblings(p, sel.id, 1); })}><ArrowUp size={15} /></button>
+              <button className="icon-btn small" title="Move down (draw behind)" onClick={() => commit((p) => { moveAmongSiblings(p, sel.id, -1); })}><ArrowDown size={15} /></button>
+              <button className="icon-btn small" title="Attach to the part above" onClick={() => commit((p) => { indent(p, sel.id); })}><IndentIncrease size={15} /></button>
+              <button className="icon-btn small" title="Detach one level up" onClick={() => commit((p) => { outdent(p, sel.id); })}><IndentDecrease size={15} /></button>
+              <button className="icon-btn small" title="Wrap in a group" onClick={() => { let g = ""; commit((p) => { g = groupComponent(p, sel.id) ?? ""; }); if (g) setSelId(g); }}><Group size={15} /></button>
+              <button className="icon-btn small" title="Ungroup (keep children, remove this part)" disabled={!idx.children.get(sel.id)?.length} onClick={() => { commit((p) => { ungroup(p, sel.id); }); setSelId(null); }}><Ungroup size={15} /></button>
+              <button className="icon-btn small" title="Duplicate with all children" onClick={() => { let n = ""; commit((p) => { n = duplicateSubtree(p, sel.id) ?? ""; }); if (n) setSelId(n); }}><Copy size={15} /></button>
+              <span className="grow" />
+              <ConfirmButton className="icon-btn small" confirmText="Delete + children + mappings?" onConfirm={() => { commit((p) => { deleteSubtree(p, sel.id); }); setSelId(null); }}><Trash2 size={15} /></ConfirmButton>
+            </div>
+          )}
+        </Card>
+
         <div className="col">
           <div className="layout-canvas-wrap">
             <Preview checker={checker} className="layout-preview" onRenderer={setRenderer}>
               <div className="editor-layer" ref={hostRef} onPointerDown={() => setSelId(null)}>
-                <div className="editor-canvas" style={{
-                  width: cw, height: ch, transform: `translate(${ox}px, ${oy}px) scale(${k})`,
-                  backgroundSize: guides && grid > 1 ? `${grid}px ${grid}px` : undefined,
-                }} data-grid={guides && grid > 1 ? "on" : "off"}>
+                <div className="editor-canvas" style={{ width: cw, height: ch, transform: `translate(${ox}px, ${oy}px) scale(${k})`, backgroundSize: guides && grid > 1 ? `${grid}px ${grid}px` : undefined }} data-grid={guides && grid > 1 ? "on" : "off"}>
                   {guides && <><div className="guide v" style={{ left: cw / 2 }} /><div className="guide h" style={{ top: ch / 2 }} /></>}
-                  {preset.elements.map((el) => {
-                    if (!el.visible) return null;
-                    const b = renderer?.elementBox(el) ?? { w: 120, h: 120 };
-                    const isSel = el.id === selId;
+                  {renderer && boxes.map((c) => {
+                    const b = renderer.componentBox(c.id, worlds);
+                    if (!b) return null;
+                    const isSel = c.id === selId;
+                    const locked = isLocked(preset, c.id);
                     return (
-                      <div key={el.id} className={`el-box ${isSel ? "sel" : ""} ${el.locked ? "locked" : ""}`}
-                        style={{ left: el.x, top: el.y, width: b.w * el.scale, height: b.h * el.scale, transform: `translate(-50%,-50%) rotate(${el.rotation}deg)`, borderWidth: 2 / k }}
-                        onPointerDown={(e) => startDrag(e, el, "move")}>
-                        <span className="el-label" style={{ transform: `scale(${1 / k})` }}>{el.name}{el.locked && " 🔒"}</span>
-                        {isSel && !el.locked && (
+                      <div key={c.id} className={`el-box ${isSel ? "sel" : ""} ${locked ? "locked" : ""} ${c.assetId ? "" : "group-box"}`}
+                        style={{ left: b.cx, top: b.cy, width: b.w, height: b.h, transform: `translate(-50%,-50%) rotate(${b.rotation}deg)`, borderWidth: 2 / k }}
+                        onPointerDown={(e) => startDrag(e, c, "move")}>
+                        <span className="el-label" style={{ transform: `scale(${1 / k})` }}>{c.name}{locked && " 🔒"}</span>
+                        {isSel && !locked && (
                           <>
-                            <span className="handle scale" style={{ width: 14 / k, height: 14 / k }} onPointerDown={(e) => startDrag(e, el, "scale")} />
-                            <span className="handle rotate" style={{ width: 14 / k, height: 14 / k, top: -34 / k }} onPointerDown={(e) => startDrag(e, el, "rotate")} />
+                            <span className="handle scale" style={{ width: 14 / k, height: 14 / k }} onPointerDown={(e) => startDrag(e, c, "scale")} />
+                            <span className="handle rotate" style={{ width: 14 / k, height: 14 / k, top: -34 / k }} onPointerDown={(e) => startDrag(e, c, "rotate")} />
                           </>
                         )}
                       </div>
                     );
                   })}
+                  {sel && selWorld && (
+                    <>
+                      <span className="pivot-dot" title="Origin / pivot" style={{ left: selWorld.x, top: selWorld.y, width: 10 / k, height: 10 / k }} />
+                      {sel.attachPoints.map((a) => {
+                        const r = (selWorld.rotation * Math.PI) / 180;
+                        const px = a.x * selWorld.scaleX, py = a.y * selWorld.scaleY;
+                        return <span key={a.id} className="attach-dot" title={`Attachment point: ${a.name}`} style={{ left: selWorld.x + px * Math.cos(r) - py * Math.sin(r), top: selWorld.y + px * Math.sin(r) + py * Math.cos(r), width: 10 / k, height: 10 / k }} />;
+                      })}
+                    </>
+                  )}
                 </div>
               </div>
             </Preview>
@@ -206,82 +285,88 @@ export function LayoutEditor() {
         </div>
 
         <div className="col side">
-          <Card title="Elements" actions={<button className="btn small" onClick={() => { const el = defaultElement({ name: `Element ${preset.elements.length + 1}`, x: Math.round(cw / 2), y: Math.round(ch / 2) }); el.home = { x: el.x, y: el.y, scale: 1, rotation: 0 }; commit((p) => { p.elements.push(el); }); setSelId(el.id); }}><Plus size={14} /> Add</button>}>
-            {preset.elements.length === 0 && <Empty title="No elements yet">An element is one thing on the canvas — a hand, the keyboard, the mouse… Each has one or more image layers.</Empty>}
-            <div className="el-list">
-              {[...preset.elements].reverse().map((el) => {
-                const i = preset.elements.indexOf(el);
-                return (
-                  <div key={el.id} className={`el-row ${el.id === selId ? "sel" : ""}`} onClick={() => setSelId(el.id)}>
-                    <span className="grow">{el.name}</span>
-                    <button className="icon-btn small" title="Bring forward" disabled={i === preset.elements.length - 1} onClick={(e) => { e.stopPropagation(); commit((p) => { const [x] = p.elements.splice(i, 1); p.elements.splice(i + 1, 0, x); }); }}><ArrowUp size={14} /></button>
-                    <button className="icon-btn small" title="Send backward" disabled={i === 0} onClick={(e) => { e.stopPropagation(); commit((p) => { const [x] = p.elements.splice(i, 1); p.elements.splice(i - 1, 0, x); }); }}><ArrowDown size={14} /></button>
-                    <button className="icon-btn small" title={el.locked ? "Unlock" : "Lock position"} onClick={(e) => { e.stopPropagation(); commit((p) => { p.elements[i].locked = !el.locked; }); }}>{el.locked ? <Lock size={14} /> : <Unlock size={14} />}</button>
-                    <button className="icon-btn small" title={el.visible ? "Hide" : "Show"} onClick={(e) => { e.stopPropagation(); commit((p) => { p.elements[i].visible = !el.visible; }); }}>{el.visible ? <Eye size={14} /> : <EyeOff size={14} />}</button>
-                  </div>
-                );
-              })}
-            </div>
-          </Card>
-
-          {sel && (
-            <Card title={<input className="title-input" value={sel.name} onChange={(e) => updEl(sel.id, (x) => { x.name = e.target.value; })} />}
-              actions={<>
-                <button className="btn small" title="Duplicate" onClick={() => { const c = structuredClone(sel); c.id = uid(); c.name += " copy"; c.x += 30; c.y += 30; c.layers.forEach((l) => (l.id = uid())); commit((p) => { p.elements.push(c); }); setSelId(c.id); }}><Copy size={14} /></button>
-                <ConfirmButton className="btn small danger" confirmText="Delete?" onConfirm={() => { commit((p) => { p.elements = p.elements.filter((x) => x.id !== sel.id); }); setSelId(null); }}><Trash2 size={14} /></ConfirmButton>
-              </>}>
-              <div className="grid4">
-                <Field label="X"><NumberInput value={sel.x} onChange={(v) => commit((p) => { p.elements.find((x) => x.id === sel.id)!.x = v; })} /></Field>
-                <Field label="Y"><NumberInput value={sel.y} onChange={(v) => commit((p) => { p.elements.find((x) => x.id === sel.id)!.y = v; })} /></Field>
-                <Field label="Scale"><NumberInput value={sel.scale} step={0.05} min={0.05} onChange={(v) => commit((p) => { p.elements.find((x) => x.id === sel.id)!.scale = v; })} /></Field>
-                <Field label="Rotate"><NumberInput value={sel.rotation} suffix="°" onChange={(v) => commit((p) => { p.elements.find((x) => x.id === sel.id)!.rotation = v; })} /></Field>
-              </div>
-              <div className="row gap wrap">
-                <Field label="Opacity"><NumberInput value={sel.opacity} step={0.05} min={0} max={1} onChange={(v) => commit((p) => { p.elements.find((x) => x.id === sel.id)!.opacity = v; })} width={90} /></Field>
-                <div className="field"><span className="field-label">Align</span>
-                  <div className="row tight">
-                    <button className="icon-btn small" title="Left" onClick={() => align("l")}><AlignStartVertical size={15} /></button>
-                    <button className="icon-btn small" title="Centre horizontally" onClick={() => align("cx")}><AlignCenterVertical size={15} /></button>
-                    <button className="icon-btn small" title="Right" onClick={() => align("r")}><AlignEndVertical size={15} /></button>
-                    <button className="icon-btn small" title="Top" onClick={() => align("t")}><AlignStartHorizontal size={15} /></button>
-                    <button className="icon-btn small" title="Centre vertically" onClick={() => align("cy")}><AlignCenterHorizontal size={15} /></button>
-                    <button className="icon-btn small" title="Bottom" onClick={() => align("b")}><AlignEndHorizontal size={15} /></button>
-                    <button className={`icon-btn small ${sel.flipX ? "on" : ""}`} title="Mirror" onClick={() => commit((p) => { const e = p.elements.find((x) => x.id === sel.id)!; e.flipX = !e.flipX; })}><FlipHorizontal size={15} /></button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="layers-head">
-                <h4>Layers <span className="hint">(top of list = drawn on top)</span></h4>
-                <button className="btn small" onClick={() => commit((p) => { p.elements.find((x) => x.id === sel.id)!.layers.push(defaultLayer({ name: `Layer ${sel.layers.length + 1}` })); })}><Plus size={14} /> Layer</button>
-              </div>
-              {sel.layers.length === 0 && <p className="hint">Add a layer and choose its idle artwork.</p>}
-              {[...sel.layers].reverse().map((l) => {
-                const li = sel.layers.indexOf(l);
-                const updL = (fn: (x: typeof l) => void) => commit((p) => { fn(p.elements.find((x) => x.id === sel.id)!.layers[li]); });
-                return (
-                  <div key={l.id} className="layer-card">
-                    <div className="row gap">
-                      <input className="grow" value={l.name} onChange={(e) => updEl(sel.id, (x) => { x.layers[li].name = e.target.value; })} />
-                      <button className="icon-btn small" disabled={li === sel.layers.length - 1} onClick={() => commit((p) => { const ls = p.elements.find((x) => x.id === sel.id)!.layers; const [x] = ls.splice(li, 1); ls.splice(li + 1, 0, x); })}><ArrowUp size={14} /></button>
-                      <button className="icon-btn small" disabled={li === 0} onClick={() => commit((p) => { const ls = p.elements.find((x) => x.id === sel.id)!.layers; const [x] = ls.splice(li, 1); ls.splice(li - 1, 0, x); })}><ArrowDown size={14} /></button>
-                      <button className="icon-btn small" onClick={() => updL((x) => { x.visible = !x.visible; })}>{l.visible ? <Eye size={14} /> : <EyeOff size={14} />}</button>
-                      <ConfirmButton className="icon-btn small" confirmText="?" onConfirm={() => commit((p) => { p.elements.find((x) => x.id === sel.id)!.layers.splice(li, 1); })}><Trash2 size={14} /></ConfirmButton>
-                    </div>
-                    <Field label="Idle artwork"><AssetPicker value={l.assetId} onChange={(id) => updL((x) => { x.assetId = id; })} noneLabel="Empty (only mappings show art)" /></Field>
-                    <div className="grid4">
-                      <Field label="Off X"><NumberInput value={l.offsetX} onChange={(v) => updL((x) => { x.offsetX = v; })} /></Field>
-                      <Field label="Off Y"><NumberInput value={l.offsetY} onChange={(v) => updL((x) => { x.offsetY = v; })} /></Field>
-                      <Field label="Scale"><NumberInput value={l.scale} step={0.05} min={0.01} onChange={(v) => updL((x) => { x.scale = v; })} /></Field>
-                      <Field label="Rot"><NumberInput value={l.rotation} onChange={(v) => updL((x) => { x.rotation = v; })} /></Field>
-                    </div>
-                  </div>
-                );
-              })}
-            </Card>
+          {sel ? <Properties key={sel.id} c={sel} preset={preset} commitC={commitC} upd={upd} center={center} /> : (
+            <Card><Empty title="Select a part">Click a part on the canvas or in the tree to edit it.</Empty></Card>
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+function Properties({ c, preset, commitC, upd, center }: {
+  c: Component; preset: Preset; commitC: (id: string, fn: (c: Component) => void) => void; upd: (id: string, fn: (c: Component) => void) => void;
+  center: (axis: "x" | "y") => void;
+}) {
+  const [linkScale, setLinkScale] = useState(Math.abs(c.scaleX) === Math.abs(c.scaleY));
+  const parent = c.parentId ? preset.components.find((x) => x.id === c.parentId) : undefined;
+  const set = (fn: (x: Component) => void) => commitC(c.id, fn);
+  const usedBy = preset.mappings.filter((m) => m.componentId === c.id).length;
+  return (
+    <Card title={<input className="title-input" value={c.name} onChange={(e) => upd(c.id, (x) => { x.name = e.target.value; })} />}>
+      <div className="grid2">
+        <Field label="Type">
+          <input list="hs-comp-types" value={c.type} onChange={(e) => upd(c.id, (x) => { x.type = e.target.value; })} />
+          <datalist id="hs-comp-types">{TYPES.map((t) => <option key={t} value={t} />)}</datalist>
+        </Field>
+        <Field label="Parent"><input value={parent?.name ?? "— (top level)"} disabled /></Field>
+      </div>
+      <Field label="Artwork"><AssetPicker value={c.assetId} onChange={(id) => set((x) => { x.assetId = id; })} noneLabel="None (group / empty part)" /></Field>
+
+      <h4 className="mt">Transform</h4>
+      <div className="grid3">
+        <Field label="X"><NumberInput value={c.x} onChange={(v) => set((x) => { x.x = v; })} /></Field>
+        <Field label="Y"><NumberInput value={c.y} onChange={(v) => set((x) => { x.y = v; })} /></Field>
+        <Field label="Rotation"><NumberInput value={c.rotation} suffix="°" onChange={(v) => set((x) => { x.rotation = v; })} /></Field>
+      </div>
+      <div className="grid3">
+        <Field label="Scale X"><NumberInput value={c.scaleX} step={0.05} onChange={(v) => set((x) => { x.scaleX = v || 0.01; if (linkScale) x.scaleY = Math.sign(x.scaleY || 1) * Math.abs(v || 0.01); })} /></Field>
+        <Field label="Scale Y"><NumberInput value={c.scaleY} step={0.05} onChange={(v) => set((x) => { x.scaleY = v || 0.01; if (linkScale) x.scaleX = Math.sign(x.scaleX || 1) * Math.abs(v || 0.01); })} /></Field>
+        <div className="field"><span className="field-label">&nbsp;</span>
+          <div className="row tight">
+            <button className={`icon-btn small ${linkScale ? "on" : ""}`} title="Keep X and Y scale together" onClick={() => setLinkScale((l) => !l)}>{linkScale ? <Link2 size={15} /> : <Link2Off size={15} />}</button>
+            <button className="icon-btn small" title="Mirror horizontally" onClick={() => set((x) => { x.scaleX = -x.scaleX; })}>⇋</button>
+            <button className="icon-btn small" title="Centre horizontally on canvas" onClick={() => center("x")}><AlignCenterVertical size={15} /></button>
+            <button className="icon-btn small" title="Centre vertically on canvas" onClick={() => center("y")}><AlignCenterHorizontal size={15} /></button>
+          </div>
+        </div>
+      </div>
+      <div className="grid3">
+        <Field label="Opacity"><NumberInput value={c.opacity} step={0.05} min={0} max={1} onChange={(v) => set((x) => { x.opacity = v; })} /></Field>
+        <Field label="Pivot X" hint="from art centre"><NumberInput value={c.pivotX} onChange={(v) => set((x) => { x.pivotX = v; })} /></Field>
+        <Field label="Pivot Y"><NumberInput value={c.pivotY} onChange={(v) => set((x) => { x.pivotY = v; })} /></Field>
+      </div>
+
+      {parent && (
+        <>
+          <h4 className="mt">Follow parent</h4>
+          <div className="grid2">
+            {(["position", "rotation", "scale", "opacity"] as const).map((k) => (
+              <Toggle key={k} label={k[0].toUpperCase() + k.slice(1)} checked={c.inherit[k]} onChange={(v) => set((x) => { x.inherit[k] = v; })} />
+            ))}
+          </div>
+          <Field label="Attach to" hint="An attachment point on the parent (e.g. a knuckle)">
+            <select value={c.attachTo ?? ""} onChange={(e) => set((x) => { x.attachTo = e.target.value || null; })}>
+              <option value="">Parent origin</option>
+              {parent.attachPoints.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </Field>
+        </>
+      )}
+
+      <div className="layers-head">
+        <h4>Attachment points <span className="hint">(children can attach here)</span></h4>
+        <button className="btn small" onClick={() => set((x) => { x.attachPoints.push({ id: uid(), name: `Point ${x.attachPoints.length + 1}`, x: 0, y: 0 }); })}><Plus size={13} /> Point</button>
+      </div>
+      {c.attachPoints.map((a, i) => (
+        <div key={a.id} className="row gap">
+          <input className="grow" value={a.name} onChange={(e) => upd(c.id, (x) => { x.attachPoints[i].name = e.target.value; })} />
+          <NumberInput value={a.x} width={70} onChange={(v) => set((x) => { x.attachPoints[i].x = v; })} />
+          <NumberInput value={a.y} width={70} onChange={(v) => set((x) => { x.attachPoints[i].y = v; })} />
+          <button className="icon-btn small" title="Remove point" onClick={() => set((x) => { x.attachPoints.splice(i, 1); })}><Trash2 size={13} /></button>
+        </div>
+      ))}
+      <p className="hint">{usedBy ? `${usedBy} mapping(s) animate this part.` : "No mappings target this part yet (Input Mapping / Art States)."}</p>
+    </Card>
   );
 }

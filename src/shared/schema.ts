@@ -2,8 +2,9 @@
 // through these so missing or wrong-typed fields never crash the renderer.
 
 import type {
-  ArtSet, Asset, ElementDef, KeyGroup, Layer, Library, Mapping, MouseConfig, Preset, Trigger,
+  ArtSet, Asset, Component, KeyGroup, Library, Mapping, MouseConfig, Preset, Trigger,
 } from "./types";
+import { repairParents } from "./rig";
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -41,8 +42,7 @@ export function normalizeMapping(m: any): Mapping {
     name: str(o.name, "Mapping"),
     enabled: bool(o.enabled, true),
     trigger: normalizeTrigger(o.trigger),
-    elementId: str(o.elementId),
-    layerId: str(o.layerId),
+    componentId: str(o.componentId) || str(o.layerId), // v1 mappings targeted layers
     artSetId: strOrNull(o.artSetId),
     assetId: strOrNull(o.assetId),
     keepImage: bool(o.keepImage, false),
@@ -62,42 +62,38 @@ export function normalizeMapping(m: any): Mapping {
   };
 }
 
-export function defaultLayer(partial: Partial<Layer> = {}): Layer {
-  return normalizeLayer({ id: uid(), name: "Layer", ...partial });
+const scaleNum = (v: unknown, d: number) => {
+  const n = num(v, d, -20, 20);
+  return Math.abs(n) < 0.01 ? (n < 0 ? -0.01 : 0.01) : n; // never 0: it would make the art vanish and break inverse maths
+};
+
+export function defaultComponent(partial: Partial<Component> = {}): Component {
+  return normalizeComponent({ id: uid(), name: "Component", type: "sprite", ...partial });
 }
 
-export function normalizeLayer(l: any): Layer {
-  const o = obj(l);
-  return {
-    id: str(o.id) || uid(),
-    name: str(o.name, "Layer"),
-    visible: bool(o.visible, true),
-    assetId: strOrNull(o.assetId),
-    offsetX: num(o.offsetX, 0),
-    offsetY: num(o.offsetY, 0),
-    scale: num(o.scale, 1, 0.01, 20),
-    rotation: num(o.rotation, 0, -360, 360),
-  };
-}
-
-export function defaultElement(partial: Partial<ElementDef> = {}): ElementDef {
-  return normalizeElement({ id: uid(), name: "Element", layers: [defaultLayer({ name: "Base" })], ...partial });
-}
-
-export function normalizeElement(e: any): ElementDef {
-  const o = obj(e);
+export function normalizeComponent(c: any): Component {
+  const o = obj(c);
   const f = obj(o.follow);
-  const x = num(o.x, 200), y = num(o.y, 200), scale = num(o.scale, 1, 0.01, 20), rotation = num(o.rotation, 0, -360, 360);
+  const inh = obj(o.inherit);
+  const x = num(o.x, 0), y = num(o.y, 0), rotation = num(o.rotation, 0, -3600, 3600);
+  const scaleX = scaleNum(o.scaleX, 1), scaleY = scaleNum(o.scaleY, 1);
   const h = obj(o.home);
   return {
     id: str(o.id) || uid(),
-    name: str(o.name, "Element"),
+    name: str(o.name, "Component"),
+    type: str(o.type, "sprite") || "sprite",
+    parentId: strOrNull(o.parentId),
+    attachTo: strOrNull(o.attachTo),
     visible: bool(o.visible, true),
     locked: bool(o.locked, false),
-    x, y, scale, rotation,
+    assetId: strOrNull(o.assetId),
+    x, y, rotation, scaleX, scaleY,
     opacity: num(o.opacity, 1, 0, 1),
-    flipX: bool(o.flipX, false),
-    home: { x: num(h.x, x), y: num(h.y, y), scale: num(h.scale, scale), rotation: num(h.rotation, rotation) },
+    pivotX: num(o.pivotX, 0),
+    pivotY: num(o.pivotY, 0),
+    inherit: { position: bool(inh.position, true), rotation: bool(inh.rotation, true), scale: bool(inh.scale, true), opacity: bool(inh.opacity, true) },
+    attachPoints: arr(o.attachPoints).map((a: any) => ({ id: str(obj(a).id) || uid(), name: str(obj(a).name, "Point"), x: num(obj(a).x, 0), y: num(obj(a).y, 0) })),
+    home: { x: num(h.x, x), y: num(h.y, y), rotation: num(h.rotation, rotation), scaleX: scaleNum(h.scaleX, scaleX), scaleY: scaleNum(h.scaleY, scaleY) },
     follow: {
       enabled: bool(f.enabled, false),
       rangeX: num(f.rangeX, 40, 0, 5000),
@@ -106,8 +102,54 @@ export function normalizeElement(e: any): ElementDef {
       invertX: bool(f.invertX, false),
       invertY: bool(f.invertY, false),
     },
-    layers: arr(o.layers).map(normalizeLayer),
   };
+}
+
+/**
+ * Schema v1 (elements → layers) to v2 (component tree). Lossless: each element
+ * becomes a group component with the same id, each layer becomes a child
+ * sprite with the same id (renamed only on an id collision), and mappings are
+ * retargeted from (elementId, layerId) to componentId.
+ */
+export function migrateV1(o: Record<string, any>): Record<string, any> {
+  if (!Array.isArray(o.elements) || Array.isArray(o.components)) return o;
+  const used = new Set<string>();
+  const remap = new Map<string, string>(); // "elementId/layerId" -> component id
+  const components: any[] = [];
+  const take = (id: string) => { let v = id || uid(); while (used.has(v)) v = `${id}-${uid().slice(0, 4)}`; used.add(v); return v; };
+  for (const e of o.elements.map(obj)) {
+    const eid = take(str(e.id));
+    const s = num(e.scale, 1, 0.01, 20), flip = bool(e.flipX, false) ? -1 : 1;
+    const h = obj(e.home);
+    components.push({
+      id: eid, name: str(e.name, "Element"), type: "group", parentId: null, visible: bool(e.visible, true), locked: bool(e.locked, false),
+      assetId: null, x: num(e.x, 200), y: num(e.y, 200), rotation: num(e.rotation, 0), scaleX: s * flip, scaleY: s, opacity: num(e.opacity, 1, 0, 1),
+      home: { x: num(h.x, num(e.x, 200)), y: num(h.y, num(e.y, 200)), rotation: num(h.rotation, num(e.rotation, 0)), scaleX: num(h.scale, s) * flip, scaleY: num(h.scale, s) },
+      follow: e.follow,
+    });
+    for (const l of arr(e.layers).map(obj)) {
+      const lid = take(str(l.id));
+      remap.set(`${str(e.id)}/${str(l.id)}`, lid);
+      const ls = num(l.scale, 1, 0.01, 20);
+      components.push({
+        id: lid, name: str(l.name, "Layer"), type: "sprite", parentId: eid, visible: bool(l.visible, true), assetId: strOrNull(l.assetId),
+        x: num(l.offsetX, 0), y: num(l.offsetY, 0), rotation: num(l.rotation, 0), scaleX: ls, scaleY: ls,
+      });
+    }
+  }
+  const mappings = arr(o.mappings).map((m: any) => {
+    const mo = obj(m);
+    return { ...mo, componentId: remap.get(`${str(mo.elementId)}/${str(mo.layerId)}`) ?? str(mo.layerId) };
+  });
+  const { elements: _drop, ...rest } = o;
+  void _drop;
+  return { ...rest, components, mappings };
+}
+
+export function normalizeComponents(list: unknown): Component[] {
+  const seen = new Set<string>();
+  const comps = arr(list).map(normalizeComponent).filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
+  return repairParents(comps);
 }
 
 export function normalizeGroup(g: any): KeyGroup {
@@ -137,7 +179,7 @@ export function normalizeMouse(m: any): MouseConfig {
 }
 
 export function normalizePreset(p: any): Preset {
-  const o = obj(p);
+  const o = migrateV1(obj(p));
   const c = obj(o.canvas);
   let artSets = arr(o.artSets).map(normalizeArtSet);
   if (!artSets.length) artSets = [{ id: "default", name: "Default", swaps: {} }];
@@ -145,11 +187,11 @@ export function normalizePreset(p: any): Preset {
   return {
     id: str(o.id) || uid(),
     name: str(o.name, "Preset"),
-    schemaVersion: 1,
+    schemaVersion: 2,
     canvas: { width: num(c.width, 1280, 64, 7680), height: num(c.height, 720, 64, 4320) },
     artSets,
     activeArtSetId: artSets.some((a) => a.id === active) ? active : artSets[0].id,
-    elements: arr(o.elements).map(normalizeElement),
+    components: normalizeComponents(o.components),
     groups: arr(o.groups).map(normalizeGroup),
     mappings: arr(o.mappings).map(normalizeMapping),
     animation: { speed: num(obj(o.animation).speed, 1, 0.1, 5) },
@@ -190,9 +232,7 @@ export function normalizeLibrary(l: any): Library {
 /** Problems that would make a mapping do nothing — shown in the mapping editor and diagnostics. */
 export function mappingProblems(m: Mapping, p: Preset, lib: Library): string[] {
   const out: string[] = [];
-  const el = p.elements.find((e) => e.id === m.elementId);
-  if (!el) out.push("Target element no longer exists");
-  else if (!el.layers.some((l) => l.id === m.layerId)) out.push("Target layer no longer exists");
+  if (!p.components.some((c) => c.id === m.componentId)) out.push("Target component no longer exists");
   if (m.assetId && !lib.assets.some((a) => a.id === m.assetId)) out.push("Artwork is missing from the library");
   if (m.releaseAssetId && !lib.assets.some((a) => a.id === m.releaseAssetId)) out.push("Release artwork is missing");
   if (m.trigger.type === "group" && !p.groups.some((g) => g.id === (m.trigger as any).groupId)) out.push("Key group no longer exists");

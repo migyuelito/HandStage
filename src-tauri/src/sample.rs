@@ -55,23 +55,21 @@ pub fn install(state: &AppState) {
     state.diag("info", "Installed the sample art pack and demo preset");
 }
 
-fn layer(id: &str, name: &str, asset: Option<&str>) -> Value {
-    json!({ "id": id, "name": name, "visible": true, "assetId": asset, "offsetX": 0, "offsetY": 0, "scale": 1, "rotation": 0 })
-}
-
-fn element(id: &str, name: &str, x: f64, y: f64, layers: Vec<Value>, follow: bool) -> Value {
+/// Schema v2 rig component.
+fn comp(id: &str, name: &str, kind: &str, parent: Option<&str>, x: f64, y: f64, asset: Option<&str>, follow: bool) -> Value {
     json!({
-        "id": id, "name": name, "visible": true, "locked": false, "x": x, "y": y, "scale": 1, "rotation": 0,
-        "opacity": 1, "flipX": false, "home": { "x": x, "y": y, "scale": 1, "rotation": 0 },
+        "id": id, "name": name, "type": kind, "parentId": parent, "attachTo": null, "visible": true, "locked": false,
+        "assetId": asset, "x": x, "y": y, "rotation": 0, "scaleX": 1, "scaleY": 1, "opacity": 1, "pivotX": 0, "pivotY": 0,
+        "inherit": { "position": true, "rotation": true, "scale": true, "opacity": true }, "attachPoints": [],
+        "home": { "x": x, "y": y, "rotation": 0, "scaleX": 1, "scaleY": 1 },
         "follow": { "enabled": follow, "rangeX": 45, "rangeY": 28, "rotate": 0, "invertX": false, "invertY": false },
-        "layers": layers,
     })
 }
 
 #[allow(clippy::too_many_arguments)]
-fn mapping(name: &str, trigger: Value, el: &str, layer: &str, asset: Option<&str>, mode: &str, behavior: &str, priority: i32, offset: (i32, i32), duration: u32) -> Value {
+fn mapping(name: &str, trigger: Value, _group: &str, target: &str, asset: Option<&str>, mode: &str, behavior: &str, priority: i32, offset: (i32, i32), duration: u32) -> Value {
     json!({
-        "id": new_id(), "name": name, "enabled": true, "trigger": trigger, "elementId": el, "layerId": layer,
+        "id": new_id(), "name": name, "enabled": true, "trigger": trigger, "componentId": target,
         "artSetId": null, "assetId": asset, "keepImage": asset.is_none() && mode == "replace" && offset != (0, 0),
         "mode": mode, "behavior": behavior, "duration": duration, "priority": priority, "loop": true,
         "offsetX": offset.0, "offsetY": offset.1, "rotate": 0, "scale": 1, "transitionMs": 50,
@@ -117,7 +115,7 @@ pub fn sample_preset() -> Value {
     json!({
         "id": "sample-paws",
         "name": "Sample Paws",
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "canvas": { "width": 1000, "height": 560 },
         "artSets": [
             { "id": "day", "name": "Day", "swaps": {} },
@@ -129,14 +127,19 @@ pub fn sample_preset() -> Value {
             } }
         ],
         "activeArtSetId": "day",
-        "elements": [
-            element("el-keyboard", "Keyboard", 390.0, 420.0, vec![layer("ly-keyboard", "Keyboard", Some("sample-keyboard"))], false),
-            element("el-mouse", "Mouse + right paw", 800.0, 380.0, vec![
-                layer("ly-mouse", "Mouse", Some("sample-mouse-body")),
-                layer("ly-paw", "Right paw", Some("sample-rp-idle-day")),
-            ], true),
-            element("el-left", "Left paw", 300.0, 250.0, vec![layer("ly-left-paw", "Left paw", Some("sample-lp-idle-day"))], false),
-            element("el-fx", "Effects", 520.0, 150.0, vec![layer("ly-fx", "Sparkle", None)], false),
+        // The mouse and the right paw are separate trees, so the paw can later
+        // leave the mouse (device routing) while the mouse stays put.
+        "components": [
+            comp("el-keyboard", "Keyboard", "group", None, 390.0, 420.0, None, false),
+            comp("ly-keyboard", "Keyboard art", "sprite", Some("el-keyboard"), 0.0, 0.0, Some("sample-keyboard"), false),
+            comp("el-mouse", "Mouse", "group", None, 800.0, 380.0, None, true),
+            comp("ly-mouse", "Mouse body", "sprite", Some("el-mouse"), 0.0, 0.0, Some("sample-mouse-body"), false),
+            comp("el-rpaw", "Right paw", "group", None, 800.0, 380.0, None, true),
+            comp("ly-paw", "Paw", "sprite", Some("el-rpaw"), 0.0, 0.0, Some("sample-rp-idle-day"), false),
+            comp("el-left", "Left paw", "group", None, 300.0, 250.0, None, false),
+            comp("ly-left-paw", "Paw", "sprite", Some("el-left"), 0.0, 0.0, Some("sample-lp-idle-day"), false),
+            comp("el-fx", "Effects", "group", None, 520.0, 150.0, None, false),
+            comp("ly-fx", "Sparkle", "sprite", Some("el-fx"), 0.0, 0.0, None, false),
         ],
         "groups": [
             { "id": "grp-left", "name": "Left-hand keys", "color": "#7C6CF2", "keys": left_keys },
@@ -153,11 +156,11 @@ pub fn blank_preset(name: &str) -> Value {
     json!({
         "id": new_id(),
         "name": name,
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "canvas": { "width": 1280, "height": 720 },
         "artSets": [{ "id": "default", "name": "Default", "swaps": {} }],
         "activeArtSetId": "default",
-        "elements": [],
+        "components": [],
         "groups": [],
         "mappings": [],
         "animation": { "speed": 1 },

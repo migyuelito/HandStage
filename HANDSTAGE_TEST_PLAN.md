@@ -1,0 +1,78 @@
+# HandStage — Test plan
+
+## Existing coverage
+| Suite | Count | Covers |
+|---|---|---|
+| `src/shared/engine.test.ts` (Vitest) | 19 | idle; multi-key fallback; priority vs recency; groups; combos; one-shot; toggle; click minimum; wheel pulse; overlays stack; themes; release frame; manual trigger; reset; W+A+Shift+click; cursor dead zone; pins; easing; pose toggle |
+| `src-tauri` `cargo test --lib` | 11 | scan-code map; vk fallback; hotkey normalisation; image sniffing; natural frame sort; referenced assets; sample install + privacy filter; import validation; `.hspreset` round-trip; backup/restore/corruption; frame-list validation |
+| End-to-end (scripted) | — | injected keys/mouse → WebSocket; privacy (unmapped = anonymous); hotkeys; emergency stop; overlay reconnect; server security; single instance (docs/TEST_REPORT.md) |
+
+**Gaps today:** no renderer DOM tests, no UI component tests, no protocol contract test.
+
+## Rules for every phase
+- New logic lands with tests in the same change (engine/routing in Vitest with fake time; Rust in `cargo test`).
+- Existing 30 tests must stay green; an e2e smoke run (inject Shift → overlay reacts; hotkey toggles) is repeated at the end of each phase.
+- Renderer changes get a DOM test (jsdom/happy-dom) comparing sprite transforms within tolerance.
+
+## New tests by phase
+
+### P0 · Foundation
+- `schema.v2.test.ts`: normalise defaults/clamps; reject cycles in `parentId` (a cycle → reparent to root + warning).
+- `migrate.test.ts`: v1 sample → v2 has the same component count, ids and mapping targets; **golden**: resolved sprites (asset + world transform) for 10 input scenarios equal the v1 results.
+- `transform.test.ts`: position-only inheritance; rotation off; scale off; opacity off; pivot rotation; attach point offset + rotation; 3-level chain; reparent preserves world transform.
+- Renderer DOM test: the flat renderer places sprites at the expected matrices; hidden subtree → no nodes updated.
+- Rust: `rebuild_filter` gathers keys from mappings, zone groups referenced by hands, and `bind:key` components in all views; actions toggle by component id in v2; `validate_preset` accepts v1 and v2.
+- Perf: 150 components, 300 mappings, 10 held keys → `render()` under 2 ms (benchmark test, logged, not CI-gated).
+
+### P1 · Component editor
+Undo/redo of every operation; group/ungroup keeps world transforms; drag of a locked component is a no-op; stream-safe blocks editor mutations but allows `toggleElement`/`switchView`.
+
+### P2 · Views
+Switch preserves held keys; hands reset to the new view's home anchors; duplicate is deep (editing the copy leaves the original unchanged); `switchView` via hotkey changes OBS (e2e).
+
+### P3 · Poses & fingers
+Three fingers posed at once by three keys; releasing one restores only that finger; additive + replace on the same component; pose preview pin.
+
+### P4 · Routing (spec §8–10, each one test with fake time)
+1. Right-zone key → hand tweens mouse→keyboard after `delay`, over `duration`.
+2. The mouse component's transform is unchanged throughout; mouse buttons still animate.
+3. Mouse click while on keyboard → return per rule.
+4. Simultaneous keyboard + mouse → policy (`latest` / `keyboard` / `mouse`).
+5. Keys held during a transition stay applied to fingers after arrival.
+6. Keys released during a transition → no stuck pose.
+7. Interruption mid-tween retargets from the current interpolated transform (no jump > 1 px).
+8. Two zones active at once (two hands) → each hand independent.
+9. Inactivity timeout returns home.
+10. Manual override holds against automatic rules until cleared.
+11. reset / emergency stop / pause / preset change / view change / reconnect (`held` snapshot) → every hand at a valid anchor.
+12. Rust: zone keys identified only when the zone is used by a hand rule.
+
+### P5 · Device components
+Generated keyboard: 1 component per layout key, bound codes; key press with zero mappings shows the pressed override; double-click window (detected inside it, not outside); mouse reacts with the hand hidden.
+
+### P6 · Animation
+Clip interpolation at t=0, mid and end for each easing; loop wrap; priority interruption; preview == overlay (same engine path).
+
+### P7 · Presets
+v2 preset with views/poses/zones/hands/clips → export with art → import into a fresh profile → deep-equal (except ids on collision); zone-only export/import.
+
+### P8 · Device abstraction
+A synthetic `{t:"x",dev:"pen"}` event maps to `InputState.devices`; a `device` trigger with a `pressure > 0.4` condition fires; unknown devices are ignored safely; old overlays ignore `x` messages.
+
+### P9 · Release
+Full run of all suites; e2e smoke; OBS check (real OBS if installed, otherwise Chromium); idle CPU < 3% of one core; memory stable over 30 minutes of synthetic input.
+
+## Phase 1 results (2026-11-30)
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | **41/41 pass** (engine 19 ported to component ids; rig 15 new: tree order, cycle repair, depth, every inherit flag, hidden parents, attach points, mirroring, world↔local round-trip, pivot, migration incl. golden position, v2 untouched, no zero scale; rig operations 7 new: reparent keeps pose + refuses cycles, group/ungroup keep poses, duplicate subtree, delete subtree + mappings, reorder/indent/outdent, inherited lock + lock all, 150-part solve < 2 ms) |
+| `cargo test --lib` | **13/13 pass** (+2: toggle components & legacy layers, reset to home) |
+| `tsc --noEmit`, production build + installers | pass |
+| **Old vs new renderer** on your real v1 preset (the previous commit's code in a git worktree vs the new code, same viewport, animations off) | **0 px difference** in 7 scenarios: idle; W held (offset); W+Shift+left click (overlay + replace); release W (fallback to Shift); reset; cursor at top-left; cursor at bottom-right |
+| Rig Editor e2e (browser, dev shim) | tree shows the migrated rig; detaching the right paw keeps its on-screen box identical; adding an attachment point shows the marker and appears in the child's "Attach to"; add child, group, undo, redo; canvas drag moves; a locked parent blocks dragging its child; two undos restore the position |
+| Page sweep | all 11 pages render; mapping rows/editor and Art States show component paths; no JS errors |
+| Desktop app e2e (hotkeys injected while another app was focused) | legacy `toggleLayer` on the v1 preset hid/restored the paw; next-preset switched live to a v2 preset; `toggleElement` on v2 hid the right-paw tree while the **mouse stayed visible**; the overlay served by the real server reflected each change live, with no refresh |
+| Not verified | native file dialogs, tray menu, installing the new installer (your installed copy is still the previous version) |
+
+Defined in `HANDSTAGE_ROADMAP.md`; a phase is done only when its listed tests exist and pass, and the previous suites stay green.

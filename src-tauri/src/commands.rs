@@ -146,10 +146,14 @@ fn validate_preset(p: &Value) -> CmdResult<()> {
     if p["name"].as_str().map(|s| s.trim().is_empty()).unwrap_or(true) {
         return Err("Preset name is required".into());
     }
-    for key in ["elements", "mappings", "groups", "artSets"] {
+    for key in ["mappings", "groups", "artSets"] {
         if !p[key].is_array() {
             return Err(format!("Preset field '{key}' must be a list"));
         }
+    }
+    // v2 rigs use "components"; v1 presets ("elements") are migrated by the UI on load.
+    if !p["components"].is_array() && !p["elements"].is_array() {
+        return Err("Preset needs a 'components' list".into());
     }
     Ok(())
 }
@@ -275,10 +279,13 @@ pub fn import_preset_impl(state: &Shared, path: String) -> CmdResult<Value> {
         (preset, assets, Some(zip))
     };
     // Accept presets missing optional arrays, but require the core shape.
-    for key in ["elements", "mappings", "groups", "artSets"] {
+    for key in ["mappings", "groups", "artSets"] {
         if !preset[key].is_array() {
             preset[key] = json!([]);
         }
+    }
+    if !preset["components"].is_array() && !preset["elements"].is_array() {
+        preset["components"] = json!([]);
     }
     if preset["name"].as_str().map(|s| s.is_empty()).unwrap_or(true) {
         preset["name"] = json!("Imported preset");

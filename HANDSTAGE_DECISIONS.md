@@ -1,0 +1,76 @@
+# HandStage — Architectural decisions
+
+Format: **Decision** · Reasoning · Alternatives · Consequences. Status: *Proposed* until you approve the roadmap.
+
+---
+
+### D-001 · Rig logic stays in shared TypeScript; Rust stays input + files + server · *Accepted (existing)*
+- **Why:** one engine drives both the OBS overlay and every preview, so they can't drift apart; it's unit-testable without Windows; the hook thread stays tiny.
+- **Alternatives:** compute visual state in Rust and stream "what to draw" (adds latency and a second renderer; rejected).
+- **Consequences:** Rust must still know *which keys may be identified* (D-007).
+
+### D-002 · One generic Component tree replaces Element + Layer · *Accepted, implemented (Phase 1)*
+- **Why:** the spec needs arbitrary depth (hand → finger → joint), attachment points, any number of parts, and typed parts (key, mouse button, finger). Element/Layer is fixed at two levels.
+- **Alternatives:** (a) keep Element/Layer and add "sub-layers" (still fixed depth, two concepts to teach); (b) separate trees per device type (duplication).
+- **Consequences:** schema v2, plus an automatic migration from v1 (D-003). `actions.rs` (toggleElement/toggleLayer/resetLayout), the Layout Editor, Art States, Mapping, Dashboard and the sample preset all move to component ids.
+
+### D-003 · Lossless automatic v1 → v2 migration in `schema.ts` · *Accepted, implemented (Phase 1)*
+- **Why:** you have presets and exported `.hspreset` files today; they must keep working, including imports of old files.
+- **How:** Element → `group`; Layer → `sprite` child; `mapping.layerId` → component id (`elementId` kept as an alias for one release); canvas → one view "Main".
+- **Consequences:** the migration is tested by golden-equivalence: the v1 sample renders identically after migration. Rust's `validate_preset` must accept both shapes.
+
+### D-004 · Flat rendering with JS-computed world transforms · *Accepted, implemented (Phase 1)*
+- **Refinement:** world transforms are position/rotation/scale composites (no shear) rather than full affine matrices, as in Spine/DragonBones "no shear" bones. Simpler inverse maths for reparenting and dragging. Mapping motion is tweened in JS because CSS transitions would lag behind parents that move every frame.
+- **Why:** selective inheritance (position yes, rotation no), pivots and attachment points can't be expressed with nested DOM transforms. Flat rendering is also cheaper for 100+ key components.
+- **Alternatives:** (a) nested DOM, which inherits everything (rejected); (b) Canvas2D/WebGL, which gives full control but means re-implementing GIF/WebP playback, SVG, and the cheap change-detection we already have (rejected for now; revisit if profiling demands it).
+- **Consequences:** renderer rewrite of the element/layer half (sprites, frames and sheets are reused). Needs dirty-subtree tracking to stay cheap.
+
+### D-005 · Mappings stay; Poses are added as multi-component targets · *Proposed*
+- **Why:** mappings already work and are tested. A pose is "one trigger moves many parts" (finger curls), which a single-target mapping can't express.
+- **Alternatives:** replace mappings with a node graph/state machine editor (powerful, but heavy to build and to learn).
+- **Consequences:** mapping target = `{componentId}` | `{poseId}`. Blend modes `replace` | `additive` | `overlay`.
+
+### D-006 · Keyboard zones are key groups with extra fields · *Proposed*
+- **Why:** a zone *is* a named set of keys. Two concepts with the same data would confuse users and duplicate editors.
+- **How:** group gains optional `color` (exists), `handId`, `isZone`. The Zone editor is the visual (keyboard-canvas) editor for groups.
+- **Consequences:** existing groups keep working; routing rules reference group ids.
+
+### D-007 · Every key-identity consumer registers with the Rust privacy filter · *Accepted, no new consumers yet (due in P4/P5)*
+- **Why:** `rebuild_filter` currently only reads `key`/`combo`/`group` mapping triggers. Zones used by routing and key-bound components would otherwise receive no key identities (a silent bug), or we'd have to send all keys (a privacy regression).
+- **How:** Rust collects keys from mapping triggers + groups referenced by hand rules + `bind.kind == "key"` components, across all views of the active preset. One function with one test.
+- **Consequences:** a privacy statement update ("keys used by zones/keys on your keyboard rig are identified"). Generating a full keyboard rig means all its keys are identified, so the UI must say so.
+
+### D-008 · Hand routing is a per-hand state machine in the engine, tweening between anchors · *Proposed*
+- **Why:** routing must survive overlapping inputs, interruptions and resets without snapping or getting stuck. A small explicit state machine is testable with fake time.
+- **Alternatives:** implement routing as high-priority mappings with offsets (no memory of where the hand is, no interruption handling).
+- **Consequences:** `Engine` gains a `hands` module and `busy()` accounts for tweens. Every reset path calls `hands.recover()`.
+
+### D-009 · Views are separate rigs inside one preset · *Proposed*
+- **Why:** the spec requires different art, structure, mappings and routing per view, switchable live.
+- **Alternatives:** views as separate presets (switching would reset themes/held state and duplicate groups/themes; rejected).
+- **Consequences:** `views[]` holds components, mappings, poses, hands and anchors. Groups/zones, themes, mouse calibration and hotkeys stay preset-wide. Per-view canvas size, so the OBS source size can differ per view (documented).
+
+### D-010 · Future tablet input: Raw Input HID digitizer first, Wintab second · *Proposed (investigation only)*
+- **Findings:**
+  - `WM_POINTER` / Windows Ink / RealTimeStylus give rich pen data **only for our own windows**, so they're unusable for tracking a pen used in Krita/Photoshop.
+  - **Raw Input** with `RIDEV_INPUTSINK` on HID usage page `0x0D` (Digitizer) is global and exposes tip, barrel, in-range, pressure, tilt and twist for most Windows Ink-compliant tablets. It needs per-device HID report parsing (`HidP_GetUsageValue`).
+  - **Wintab** (`wintab32.dll` from Wacom/XP-Pen/Huion drivers) is the most compatible for pressure/tilt across apps and has a global context option, but it's vendor-dependent and some drivers allow only one consumer.
+  - The existing LL mouse hook already sees pen *movement* as mouse movement; `GetMessageExtraInfo() & 0xFFFFFF00 == 0xFF515700` marks pen/touch-originated events, so a cheap "pen is in use" signal is available with no new API.
+- **Consequences:** design the protocol and `RawEvent` extension now (D-011); implement no tablet code in this phase.
+
+### D-011 · Generic device event channel in the protocol · *Proposed*
+- **Why:** add pens/touch/MIDI later without changing the hot keyboard/mouse messages or the engine shape.
+- **How:** `{t:"x", dev, id, ev, v:{…}}` + engine `InputState.devices`.
+- **Consequences:** old overlays ignore unknown messages (already true: `toInput` returns null).
+
+### D-012 · Stream-safe mode is a panel-side lock, not a server feature · *Proposed*
+- **Why:** it protects against accidental edits in the UI; the overlay is already read-only.
+- **Consequences:** a setting + one context flag the editors check; live toggles stay enabled.
+
+### D-013 · Keyframe clips for transform animation, alongside image frames · *Proposed*
+- **Why:** the spec asks for animation without image frames (finger taps, wiggles, idle bobbing).
+- **Consequences:** a small timeline editor; clips play through the same resolver as states (priority-aware).
+
+### D-014 · Per-target mapping index · *Accepted, implemented (Phase 1)*
+- **Why:** current per-frame cost is O(layers × mappings); key rigs make that 100 × 100+.
+- **Consequences:** an index is built in `setPreset`; resolution touches only contributions for that component.

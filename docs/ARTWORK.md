@@ -1,14 +1,14 @@
 # Preparing and mapping your artwork
 
-HandStage never requires a particular art style or a fixed number of images. One image per element is enough to start; add more states whenever you like.
+HandStage never requires a particular art style or a fixed number of images. One image per part is enough to start; add more states whenever you like.
 
 ## 1. Draw
 
 | Tip | Why |
 |---|---|
 | **Transparent PNG** (or WebP) | Clean edges over your stream. JPG has no transparency. |
-| **Same canvas size for every state of one element** (e.g. all left-hand images 600×600) | Layers and state swaps line up perfectly with no offsets to fiddle with. |
-| **Centre the art the same way in every state** | The element's anchor is the image centre. |
+| **Same canvas size for every state of one part** (e.g. all left-hand images 600×600) | Parts and state swaps line up perfectly with no offsets to fiddle with. |
+| **Centre the art the same way in every state** | A part's origin is the image centre (move it with **Pivot X/Y** to rotate around a wrist or knuckle instead). |
 | **Draw at the size you'll display, or larger** | Downscaling stays crisp; upscaling blurs. |
 | **SVG is fine** | Scales without blur. Scripts inside SVGs never run (they're shown as images). |
 
@@ -30,23 +30,28 @@ HandStage never requires a particular art style or a fixed number of images. One
 ## 3. Build it in HandStage
 
 1. **Art Library**: drag your files in. Give them names and categories (categories are just labels and are optional).
-2. **Layout Editor → Add element** for each thing on screen (Left hand, Mouse…). Give each element **layers** (e.g. *Sleeve*, *Hand*, *Fingers*) and choose each layer's **idle artwork**. Drag to position, use the corner handle to scale and the top handle to rotate. Click **Save as home** when you're happy.
+2. **Rig Editor → Add** a component for each thing on screen (Left hand, Mouse…), then **add child parts** as deep as your art needs: *Hand → Palm → Index finger → Tip*, *Mouse → Body, Left button, Wheel*. Give each part its **artwork** (or none, for a pure group).
+   - Drag on the canvas to move, use the corner handle to scale and the top handle to rotate. Drag a part in the tree onto another part to attach it; it keeps its place on screen.
+   - **Follow parent** toggles choose whether a part inherits its parent's position, rotation, scale and opacity independently (e.g. a sleeve that moves with the hand but never rotates).
+   - **Attachment points** are named spots on a part (a knuckle, a wrist); children can **Attach to** them.
+   - **Pivot X/Y** sets what a part rotates around. **Lock** parts (or the whole rig) to avoid accidental edits. Ctrl+Z / Ctrl+Y undo and redo.
+   - Click **Save as home** when you're happy.
 3. **Input Mapping → Key groups**: e.g. "Left-hand keys" (use the templates).
 4. **Input Mapping → New mapping**:
    - *When*: a key, combo, group, any key, mouse button, scroll, mouse movement, or manual trigger.
-   - *Show*: element + layer + artwork. **Replace** swaps the layer's image; **Overlay** draws on top (great for glows and effects).
+   - *Show*: a component + artwork. **Replace** swaps the part's image; **Overlay** draws on top (great for glows and effects). Moving a part with offset/rotate/scale also moves everything attached to it.
    - *Behaviour*: **While held**, **Play once** (with a duration; 0 = the animation's length), or **Toggle**.
-   - **Priority** decides who wins when several replace-mappings target the same layer. A specific key (e.g. W, priority 20) beats its group (priority 10).
+   - **Priority** decides who wins when several replace-mappings target the same part. A specific key (e.g. W, priority 20) beats its group (priority 10).
    - **Offset / rotate / scale** move the art while active (e.g. the hand reaches toward W). **Keep current image** animates the existing art without swapping it.
    - **On release**: an optional short "lifting off" frame.
 5. Test it with the **Live Preview** simulator, or press real keys and watch active mappings glow in the mapping list.
 
 ## 4. Art States board, poses and previewing
 
-**Art States** shows every element and layer, with its idle art and every state that can change it.
-- Click a thumbnail to swap art; edit the name and priority inline; toggle a state on or off; hide or show layers (live in OBS).
+**Art States** shows every part of your rig, with its idle art and every state that can change it.
+- Click a thumbnail to swap art; edit the name and priority inline; toggle a state on or off; hide or show parts (live in OBS).
 - 📌 **Pin** a state to see it in the preview with no keyboard or mouse input. Pin several to check how they combine. Pins never reach OBS.
-- **+ Pose** adds an *alternate pose* for that layer: a manual-trigger toggle state with high priority. Fire it with the ⚡ button, the Dashboard, or a hotkey (**Hotkeys → Trigger custom animation**). Use it for alternate hand poses (peace sign, waving), mouse poses, or alternate keyboard art.
+- **+ Pose** adds an *alternate pose* for that part: a manual-trigger toggle state with high priority. Fire it with the ⚡ button, the Dashboard, or a hotkey (**Hotkeys → Trigger custom animation**). Use it for alternate hand poses (peace sign, waving), mouse poses, or alternate keyboard art.
 - **Duplicate** a state to make a variant.
 - ✎ opens the full editor (easing, offsets, release frame…).
 

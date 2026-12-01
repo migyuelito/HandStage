@@ -6,15 +6,15 @@ import type { Mapping } from "./types";
 function setup(mappings: Partial<Mapping>[], extra: any = {}) {
   const preset = normalizePreset({
     id: "p", name: "t",
-    elements: [{ id: "el", layers: [{ id: "ly", assetId: "idle" }] }],
+    components: [{ id: "ly", assetId: "idle" }],
     groups: [{ id: "g", keys: ["KeyQ", "KeyW", "KeyE"] }],
-    mappings: mappings.map((m) => defaultMapping({ elementId: "el", layerId: "ly", ...m })),
+    mappings: mappings.map((m) => defaultMapping({ componentId: "ly", ...m })),
     mouse: { clickMs: 100, scrollMs: 200, idleMs: 300 },
     ...extra,
   });
   const e = new Engine();
   e.setPreset(preset, { assets: [], categories: [], collections: [] });
-  const base = (now: number) => e.resolveLayer("el", "ly", "idle", now).base.assetId;
+  const base = (now: number) => e.resolve("ly", "idle", now).base.assetId;
   return { e, base };
 }
 
@@ -105,7 +105,7 @@ describe("engine", () => {
     ]);
     e.handle({ type: "mouse", button: "left", down: true }, 0);
     e.handle({ type: "mouse", button: "right", down: true }, 1);
-    const r = e.resolveLayer("el", "ly", "idle", 2);
+    const r = e.resolve("ly", "idle", 2);
     expect(r.base.assetId).toBe("idle");
     expect(r.overlays.filter((o) => o.visible).map((o) => o.assetId).sort()).toEqual(["glowL", "glowR"]);
   });
@@ -153,7 +153,7 @@ describe("engine", () => {
     e.handle({ type: "key", code: "KeyA", down: true }, 2);
     e.handle({ type: "mouse", button: "left", down: true }, 3);
     expect(base(4)).toBe("a");
-    expect(e.resolveLayer("el", "ly", "idle", 4).overlays.find((o) => o.visible)?.assetId).toBe("glow");
+    expect(e.resolve("ly", "idle", 4).overlays.find((o) => o.visible)?.assetId).toBe("glow");
     e.handle({ type: "key", code: "KeyA", down: false }, 5);
     e.handle({ type: "key", code: "KeyW", down: false }, 6);
     expect(base(7)).toBe("s");
@@ -183,10 +183,10 @@ describe("engine", () => {
   it("passes the mapping easing through to the sprite", () => {
     const { e } = setup([{ trigger: { type: "key", key: "KeyA" }, assetId: "a", easing: "overshoot", transitionMs: 200 }]);
     e.handle({ type: "key", code: "KeyA", down: true }, 0);
-    const r = e.resolveLayer("el", "ly", "idle", 1).base;
+    const r = e.resolve("ly", "idle", 1).base;
     expect([r.easing, r.transitionMs]).toEqual(["overshoot", 200]);
     e.handle({ type: "key", code: "KeyA", down: false }, 2);
-    expect(e.resolveLayer("el", "ly", "idle", 3).base.easing).toBe("overshoot"); // return-to-idle reuses it
+    expect(e.resolve("ly", "idle", 3).base.easing).toBe("overshoot"); // return-to-idle reuses it
   });
   it("a manual toggle pose flips on each trigger (hotkey / dashboard / OBS)", () => {
     const { e, base } = setup([{ id: "pose", trigger: { type: "manual" }, assetId: "pose", behavior: "toggle", priority: 30 }]);

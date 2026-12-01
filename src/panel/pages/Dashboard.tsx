@@ -64,16 +64,19 @@ export function Dashboard() {
             <Preview className="dash-preview" />
           </Card>
 
-          <Card title="Elements" actions={<button className="btn ghost small" onClick={() => action("resetStates")} title="Clear stuck states"><RotateCcw size={14} /> Reset states</button>}>
-            {preset.elements.length === 0 && <p className="hint">No elements yet. Add some in the Layout Editor.</p>}
-            {preset.elements.map((el) => (
-              <div key={el.id} className="chip-toggles">
-                <button className={`chip-toggle ${el.visible ? "on" : ""}`} onClick={() => action("toggleElement", el.id)}>{el.name}</button>
-                {el.layers.length > 1 && el.layers.map((l) => (
-                  <button key={l.id} className={`chip-toggle small ${l.visible ? "on" : ""}`} title="Toggle layer" onClick={() => action("toggleLayer", `${el.id}/${l.id}`)}>{l.name}</button>
-                ))}
-              </div>
-            ))}
+          <Card title="Components" actions={<button className="btn ghost small" onClick={() => action("resetStates")} title="Clear stuck states"><RotateCcw size={14} /> Reset states</button>}>
+            {preset.components.length === 0 && <p className="hint">No components yet. Add some in the Rig Editor.</p>}
+            {preset.components.filter((c) => !c.parentId).map((root) => {
+              const kids = preset.components.filter((c) => c.parentId === root.id);
+              return (
+                <div key={root.id} className="chip-toggles">
+                  <button className={`chip-toggle ${root.visible ? "on" : ""}`} onClick={() => action("toggleElement", root.id)}>{root.name}</button>
+                  {kids.length > 1 && kids.map((k) => (
+                    <button key={k.id} className={`chip-toggle small ${k.visible ? "on" : ""}`} title="Toggle part" onClick={() => action("toggleElement", k.id)}>{k.name}</button>
+                  ))}
+                </div>
+              );
+            })}
           </Card>
         </div>
 

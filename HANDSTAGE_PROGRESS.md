@@ -1,0 +1,47 @@
+# HandStage — Progress
+
+Last updated: 2026-11-30 · **Phase 1 (Component and Rig Foundation): complete, awaiting review.**
+Phase 1 covers roadmap P0 (rig foundation) plus the core of P1 (component editor). The P1 remainder is listed under "Deferred".
+
+## Phase 1 — completed ✅
+| Item | Where | Verified by |
+|---|---|---|
+| Component data model (any depth, any number of parts, typed, free-form type label) | `src/shared/types.ts` (`Component`) | schema + rig tests |
+| Schema v2 + lossless automatic v1 → v2 migration (ids kept; collisions renamed; mappings retargeted; flip → negative scaleX) | `src/shared/schema.ts` (`migrateV1`, `normalizeComponent(s)`) | `rig.test.ts` migration suite incl. golden position test |
+| Tree utilities: draw order, depth, descendants, cycle guard and repair, paths | `src/shared/rig.ts` | `rig.test.ts` |
+| Transforms: position, rotation, separate scaleX/scaleY, opacity, visibility, pivot | `rig.ts` (`worldOf`, `computeWorlds`) | `rig.test.ts` |
+| Selective inheritance (position / rotation / scale / opacity, each independent); hidden parent hides children; mirrored parents mirror child rotation | `rig.ts` | `rig.test.ts` |
+| Attachment points (named, per component; children attach by id) | `rig.ts`, Rig Editor | `rig.test.ts`, editor e2e |
+| World ↔ local conversion (reparent / group / drag keep the on-screen pose) | `rig.ts` (`localFromWorld`) | round-trip test, editor e2e |
+| Flat renderer on world transforms, JS tweens (children stay glued to moving parents), hidden subtrees skip work | `src/shared/renderer.ts` | old-vs-new render comparison: **0 px difference in 7 scenarios** |
+| Mapping index by target component (per-frame cost no longer O(parts × mappings)) | `src/shared/engine.ts` | engine tests; 150-part solve < 2 ms test |
+| Editing operations: add, duplicate subtree, delete subtree (+ its mappings), reparent keeping pose, group, ungroup, reorder, indent/outdent, lock all, inherited lock | `src/shared/rigOps.ts` | `rigOps.test.ts` |
+| **Rig Editor** (was Layout Editor): component tree with drag-and-drop reparenting, selection on tree or canvas, drag/scale/rotate handles, snapping/guides, centring, mirror, property panel (all transforms, pivot, opacity, type, artwork, follow-parent toggles, attach-to, attachment points), lock part / lock rig, hide/show, undo/redo, home pose | `src/panel/pages/Layout.tsx` | browser e2e (see TEST_PLAN results) |
+| Save / load component configuration | presets (existing persistence) | unit + e2e |
+| Rust: accepts v1 and v2 presets; actions toggle any component (legacy `toggleLayer` args still work); reset-to-home for v2 | `src-tauri/src/commands.rs`, `actions.rs` | Rust unit tests + hotkey e2e |
+| Sample preset now v2, with **mouse and right paw as separate trees** (prerequisite for device routing) | `src-tauri/src/sample.rs` | e2e: hiding the paw keeps the mouse |
+| All pages ported to components: Mapping (component picker + subtree filter), Art States, Art Library (usage / assign), Dashboard (part toggles), Hotkeys (component targets), Animation (cursor follow per part), Presets, Settings diagnostics | `src/panel/pages/*` | browser sweep, no JS errors |
+
+## Deferred from the component editor (P1 remainder, not started)
+Stream-safe mode · context menus · simple/advanced toggle · pivot drag handle on canvas · multi-select · copy/paste between presets.
+
+## Not started (later phases, unchanged)
+Views (P2) · poses & fingers (P3) · zones, routing, hand state machines (P4) · key/mouse-button components (P5) · keyframe animation editor (P6) · rig export extras (P7) · device abstraction (P8).
+
+## Bugs / issues
+| # | Severity | Status | Issue |
+|---|---|---|---|
+| A1 | Latent | open (P4) | The Rust privacy filter only reads `key`/`combo`/`group` mapping triggers; new key consumers must register (D-007). |
+| A2 | Low | open | No `.gitattributes`, so CRLF warnings on commit. |
+| A3 | Perf | **fixed** | Per-frame mapping scan, now indexed by target. |
+| A5 | Medium | open, **pre-existing** | While HandStage's own window has focus, its keyboard hook sees no keys, so global hotkeys don't fire. Found during Phase 1 e2e; mouse is unaffected. Documented in docs/LIMITATIONS.md. |
+| A6 | Info | n/a | In a hidden browser pane, `requestAnimationFrame` pauses, so a test page can show stale art. Not a product bug (state is correct; OBS keeps rendering). |
+
+## Regressions
+None found. All 30 pre-existing tests pass unchanged in meaning (engine tests were ported to component ids). The renderer comparison against the previous commit matched to the pixel, and hotkeys, overlay connection and live config work end to end.
+
+## Testing status
+41 TypeScript tests (engine 19, rig 15, rig operations 7) · 13 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
+
+## Known limitations (new this phase)
+Transforms compose without shear; attachment points carry position only (no rotation); art-less groups show their canvas box only when selected. Full list in docs/LIMITATIONS.md.

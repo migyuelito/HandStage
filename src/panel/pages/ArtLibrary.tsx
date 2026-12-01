@@ -7,12 +7,13 @@ import { Card, ConfirmButton, Empty, Field, Modal, NumberInput, Select, Toggle }
 import { artBase, useStore } from "../store";
 import { assetUrl } from "../../shared/renderer";
 import type { Asset, Library, Preset } from "../../shared/types";
+import { componentOptions } from "../../shared/rig";
 
 const IMAGE_FILTER = [{ name: "Images", extensions: ["png", "webp", "gif", "svg", "jpg", "jpeg", "apng"] }];
 
 export function usageOf(id: string, p: Preset): string[] {
   const out: string[] = [];
-  for (const el of p.elements) for (const l of el.layers) if (l.assetId === id) out.push(`Idle art of ${el.name} › ${l.name}`);
+  for (const c of p.components) if (c.assetId === id) out.push(`Idle art of “${c.name}”`);
   for (const m of p.mappings) {
     if (m.assetId === id) out.push(`Mapping “${m.name}”`);
     if (m.releaseAssetId === id) out.push(`Release art of “${m.name}”`);
@@ -132,10 +133,10 @@ export function ArtLibrary() {
                   await refresh();
                 } catch (e) { toast(errText(e), "error"); }
               }}
-              onAssign={(elId, lyId) => {
+              onAssign={(compId) => {
                 editPreset((p) => {
-                  const l = p.elements.find((e) => e.id === elId)?.layers.find((l) => l.id === lyId);
-                  if (l) l.assetId = current.id;
+                  const c = p.components.find((x) => x.id === compId);
+                  if (c) c.assetId = current.id;
                 });
                 toast("Assigned as idle art", "success");
               }}
@@ -179,12 +180,12 @@ function AnimatedPreview({ asset }: { asset: Asset }) {
 
 function AssetDetail({ asset, cats, colls, preset, onChange, onDelete, onReplace, onAssign }: {
   asset: Asset; cats: string[]; colls: string[]; preset: Preset; onChange: (p: Partial<Asset>) => void; onDelete: () => void; onReplace: () => void;
-  onAssign: (el: string, ly: string) => void;
+  onAssign: (componentId: string) => void;
 }) {
   const [name, setName] = useState(asset.name);
   const [target, setTarget] = useState("");
   const used = usageOf(asset.id, preset);
-  const layerOptions = preset.elements.flatMap((e) => e.layers.map((l) => ({ value: `${e.id}/${l.id}`, label: `${e.name} › ${l.name}` })));
+  const layerOptions = componentOptions(preset.components);
   return (
     <Card title="Artwork">
       {asset.kind === "frames" ? <FrameEditor asset={asset} onChange={onChange} /> : <AnimatedPreview asset={asset} />}
@@ -226,10 +227,10 @@ function AssetDetail({ asset, cats, colls, preset, onChange, onDelete, onReplace
       <Field label="Use as idle art for…">
         <div className="row gap">
           <select value={target} onChange={(e) => setTarget(e.target.value)} className="grow">
-            <option value="">Choose a layer…</option>
+            <option value="">Choose a component…</option>
             {layerOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
-          <button className="btn small" disabled={!target} onClick={() => { const [e, l] = target.split("/"); onAssign(e, l); }}>Assign</button>
+          <button className="btn small" disabled={!target} onClick={() => onAssign(target)}>Assign</button>
         </div>
       </Field>
       <div className="usage">

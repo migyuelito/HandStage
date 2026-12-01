@@ -1,0 +1,83 @@
+# HandStage — Roadmap
+
+**Vision.** A modular visual input puppet for VTubers: your own artwork, built as rigs of any complexity (whole-hand images up to individual finger joints, individual keys, mouse buttons), in multiple views (top-down, front, custom), animated by real keyboard/mouse input, with hands that move between devices, and later drawing tablets. It stays independent of the main VTuber model, offline, private, lightweight, and live-editable without restarting the app or refreshing OBS.
+
+The full specification (sections 1–24 of the brief) remains the design direction. Nothing below removes a requirement; items are only *sequenced*.
+
+Legend: ✅ done · 🟡 partial · ⬜ not started · 🔒 needs approval
+
+---
+
+## Dependency graph
+
+```
+P0 Rig foundation (schema v2, migration, matrices, flat renderer, index)
+ ├─▶ P1 Component editor + tree + stream-safe mode
+ │    ├─▶ P3 Poses & individual fingers
+ │    ├─▶ P5 Device components (keys, mouse buttons, double-click)
+ │    └─▶ P6 Keyframe animation editor
+ ├─▶ P2 Views (multi-view rigs, live switch, transitions)
+ └─▶ P4 Zones + hand routing + state machines + mouse↔keyboard transition
+        (needs P1 for hand/mouse as separate components, P0 privacy hook)
+P7 Presets/export for rigs (mostly free after P0–P4; zone import/export)
+P8 Input abstraction for future devices (protocol + RawEvent + docs; no tablet code)
+P9 QA, OBS verification, performance pass, docs
+```
+**Why P0 first:** every later feature addresses *components*. Building views, poses or routing on Element/Layer and migrating later would mean writing every editor twice.
+
+---
+
+## Phases, milestones and acceptance criteria
+
+### P0 · Rig foundation ✅ (Phase 1, 2026-11-30)
+| # | Milestone | Acceptance |
+|---|---|---|
+| 0.1 | Schema v2 types + `normalizePreset` v2 | Unit tests: defaults, clamping, unknown fields dropped |
+| 0.2 | v1 → v2 migration | Golden test: the migrated sample has identical resolved sprites/transforms to v1; v1 `.hspreset` imports work |
+| 0.3 | 2D matrix world transforms, pivots, selective inheritance, attach points | Unit tests for each inheritance flag, pivot rotation, 3-level chains |
+| 0.4 | Flat renderer on world matrices; mapping index (D-014) | Sample renders identically (DOM sprite positions within 0.5 px); idle overlay still ~0% CPU |
+| 0.5 | Rust: accept v2 presets; actions use component ids; privacy filter reads v2 (D-007) | Rust tests: filter keys from mappings + zones + bound keys; toggle actions on v2 |
+| 0.6 | Split the sample: mouse and right paw become separate trees | Mouse visible and unaffected when the paw moves |
+**Exit:** all existing features still work in the panel and OBS; 0 regressions in existing tests. ✅ Met: see HANDSTAGE_TEST_PLAN.md › Phase 1 results.
+
+*Note:* 0.4's DOM equivalence was verified by rendering the same preset in the old and new renderer (0 px difference) instead of a jsdom test, so no jsdom dependency was added.
+
+### P1 · Component editor 🟡 (core done in Phase 1; stream-safe mode, context menus, simple/advanced, pivot handle, multi-select pending)
+Component tree (add/remove/rename/duplicate/group/ungroup/reparent by drag/reorder/lock/hide), property panel (x, y, rotation, scaleX/Y, opacity, pivot, anchor, z, blend, inherit flags, attach point, type, custom props), canvas drag/scale/rotate/pivot handles, snapping & align, undo/redo, rig lock, **stream-safe mode**, context menus, simple/advanced toggle.
+*Acceptance:* every operation is undoable; reparent keeps world position; locked parts can't be dragged; stream-safe disables editing but not live toggles.
+
+### P2 · Views ⬜
+View manager (create, rename, duplicate, delete custom, set kinds), per-view canvas/components/mappings/poses/hands, `switchView`/`nextView` actions + hotkeys + tray, cut/fade transition, held input survives switches.
+*Acceptance:* switching views in OBS needs no refresh; a view duplicated then edited does not alter the original.
+
+### P3 · Poses & individual fingers ⬜
+Pose editor (capture the current component transforms into a named pose, duplicate, reuse, preview), mappings can target poses, `additive` blend, finger template (palm + 5 fingers × N joints with attach points) as an optional generator.
+*Acceptance:* W+E+R held → three fingers each in their own pose at once; releasing E only resets E's finger.
+
+### P4 · Zones, routing, hand state machines ⬜ (core feature)
+Visual zone editor on the keyboard canvas (multi-select, colour, hand), import/export zones, anchors per view, routing rules (trigger zone/mouse/custom, delay, duration, easing, return delay/condition, priorities, simultaneous policy, auto/manual), hand state machine with interruption retargeting and recovery, manual override actions/hotkeys, default "right hand mouse ↔ right keyboard zone" template.
+*Acceptance (from spec §8–10, all as automated tests):* the mouse stays visible and stationary when the hand leaves; mouse clicks during a transition still animate the mouse; right-zone keys move the hand; idle/mouse activity returns it; interruption mid-tween never snaps; reset/emergency stop/pause/preset change/view change/reconnect leave every hand at a valid anchor.
+
+### P5 · Device components ⬜
+"Generate keyboard" (key components bound to physical codes, layout-independent), per-key art/label/colour/pressed state; mouse rig template (body, buttons, wheel, side buttons, lighting); double-click trigger; mouse idle animation; mouse reacts with no hand present.
+*Acceptance:* 104-key rig with no mappings shows per-key presses; frame time under 2 ms with 10 keys held.
+
+### P6 · Animation editor ⬜
+Keyframe clips (tracks per component property, easing per key, loop/one-shot, priority, triggers), timeline UI with scrub/preview, export with presets. The existing frame editor is kept.
+*Acceptance:* a clip runs identically in preview and OBS; interrupting a clip respects priority.
+
+### P7 · Presets & export for rigs 🟡
+Already ✅: portable `.hspreset` with packed art, relative asset ids, import/duplicate/rename/delete/switch live. Add: views, poses, zones, hands and clips covered by referenced-asset packing (automatic, since it walks all JSON); zone-only import/export; hotkeys optionally in the export.
+*Acceptance:* round-trip test of a v2 preset with every feature on another profile.
+
+### P8 · Input abstraction (future drawing) ⬜
+Generic `t:"x"` device channel, `InputState.devices`, `device` trigger type, `RawEvent::Device`, `InputBackend` trait, docs for the Raw Input HID digitizer / Wintab plan, and a "drawing mode" concept doc. **No tablet code.**
+*Acceptance:* a synthetic `x` event in a unit test drives a device-triggered mapping.
+
+### P9 · QA & release ⬜
+Full test plan run, OBS verification (real OBS if available, otherwise Chromium), performance budget, docs, limitations, release build.
+
+---
+
+## Progress tracking
+See `HANDSTAGE_PROGRESS.md`. Each milestone moves ⬜ → 🟡 → ✅ only with its acceptance tests passing, recorded in `HANDSTAGE_TEST_PLAN.md`.

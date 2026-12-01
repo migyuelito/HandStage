@@ -25,8 +25,8 @@ export interface Mapping {
   name: string;
   enabled: boolean;
   trigger: Trigger;
-  elementId: string;
-  layerId: string;
+  /** The component this mapping changes. */
+  componentId: string;
   /** Only active while this art set is selected (null = every art set). */
   artSetId: string | null;
   /** Image to show. null + replace = hide the layer (unless keepImage). */
@@ -51,17 +51,6 @@ export interface Mapping {
   releaseMs: number;
 }
 
-export interface Layer {
-  id: string;
-  name: string;
-  visible: boolean;
-  assetId: string | null;
-  offsetX: number;
-  offsetY: number;
-  scale: number;
-  rotation: number;
-}
-
 export interface FollowSettings {
   enabled: boolean;
   rangeX: number;
@@ -72,20 +61,52 @@ export interface FollowSettings {
   invertY: boolean;
 }
 
-export interface ElementDef {
+export interface AttachPoint {
   id: string;
   name: string;
-  visible: boolean;
-  locked: boolean;
+  /** Position in the component local space (px from its origin). */
   x: number;
   y: number;
-  scale: number;
+}
+
+/** Which parts of the parent world transform a component follows. */
+export interface Inherit {
+  position: boolean;
+  rotation: boolean;
+  scale: boolean;
+  opacity: boolean;
+}
+
+/**
+ * One node of a rig. Components form a tree through `parentId`, of any depth
+ * (hand → finger → joint). Siblings are ordered by their position in
+ * `Preset.components`: later siblings draw on top, children draw above parents.
+ */
+export interface Component {
+  id: string;
+  name: string;
+  /** Free-form role: "group", "sprite", "hand", "finger", "key", "mouse"… (labels only for now). */
+  type: string;
+  parentId: string | null;
+  /** Attach to one of the parent attachment points (null = parent origin). */
+  attachTo: string | null;
+  visible: boolean;
+  locked: boolean;
+  /** Idle artwork (groups usually have none). */
+  assetId: string | null;
+  x: number;
+  y: number;
   rotation: number;
+  scaleX: number;
+  scaleY: number;
   opacity: number;
-  flipX: boolean;
-  home: { x: number; y: number; scale: number; rotation: number };
+  /** Rotation / scale origin, px from the artwork centre in local space. */
+  pivotX: number;
+  pivotY: number;
+  inherit: Inherit;
+  attachPoints: AttachPoint[];
+  home: { x: number; y: number; rotation: number; scaleX: number; scaleY: number };
   follow: FollowSettings;
-  layers: Layer[];
 }
 
 export interface KeyGroup {
@@ -119,7 +140,8 @@ export interface Preset {
   canvas: { width: number; height: number };
   artSets: ArtSet[];
   activeArtSetId: string;
-  elements: ElementDef[];
+  /** Flat list of every rig component (tree via parentId). */
+  components: Component[];
   groups: KeyGroup[];
   mappings: Mapping[];
   animation: { speed: number };

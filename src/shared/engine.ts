@@ -59,12 +59,19 @@ export class Engine {
   /** Preview-only: mappings forced on without any input (never set in the OBS overlay). */
   pinned = new Set<string>();
   private groupKeys = new Map<string, Set<string>>();
+  /** componentId -> mappings targeting it (built once per config, overlays sorted by priority). */
+  private byTarget = new Map<string, Mapping[]>();
 
   setPreset(preset: Preset, library: Library) {
     const changedPreset = this.preset?.id !== preset.id;
     this.preset = preset;
     this.assets = new Map(library.assets.map((a) => [a.id, a]));
     this.groupKeys = new Map(preset.groups.map((g) => [g.id, new Set(g.keys)]));
+    this.byTarget = new Map();
+    for (const m of [...preset.mappings].sort((a, b) => a.priority - b.priority)) {
+      if (!this.byTarget.has(m.componentId)) this.byTarget.set(m.componentId, []);
+      this.byTarget.get(m.componentId)!.push(m);
+    }
     if (changedPreset) this.rt.clear();
     // Drop runtimes for deleted mappings; keep others so edits don't flicker.
     const ids = new Set(preset.mappings.map((m) => m.id));
@@ -232,15 +239,15 @@ export class Engine {
     return set?.swaps[assetId] ?? assetId;
   }
 
-  resolveLayer(elementId: string, layerId: string, idleAsset: string | null, now: number): ResolvedLayer {
+  /** What a component shows right now: its base image + motion, and any overlays. */
+  resolve(componentId: string, idleAsset: string | null, now: number): ResolvedLayer {
     let winner: Mapping | null = null;
     let winnerSince = -1;
     let winnerIsRelease = false;
     const overlays: ResolvedSprite[] = [];
     const p = this.preset;
     if (p) {
-      for (const m of p.mappings) {
-        if (m.elementId !== elementId || m.layerId !== layerId) continue;
+      for (const m of this.byTarget.get(componentId) ?? []) {
         const active = this.isActive(m, now);
         if (m.mode === "overlay") {
           // Overlays are always listed (visible or not) so they can fade out.
@@ -263,11 +270,6 @@ export class Engine {
         }
       }
     }
-    overlays.sort((a, b) => {
-      const pa = p?.mappings.find((m) => m.id === a.key)?.priority ?? 0;
-      const pb = p?.mappings.find((m) => m.id === b.key)?.priority ?? 0;
-      return pa - pb;
-    });
     let base: ResolvedSprite;
     if (winner) {
       const asset = winnerIsRelease
@@ -279,7 +281,7 @@ export class Engine {
         transitionMs: winner.transitionMs, easing: winner.easing, visible: asset !== null,
       };
     } else {
-      const last = this.lastReplace(elementId, layerId);
+      const last = this.lastReplace(componentId);
       base = {
         key: "base", assetId: this.swap(idleAsset), start: 0, loop: true,
         offsetX: 0, offsetY: 0, rotate: 0, scale: 1, transitionMs: last?.transitionMs ?? 0, easing: last?.easing ?? "ease-out", visible: idleAsset !== null,
@@ -289,10 +291,10 @@ export class Engine {
   }
 
   /** Returning to idle uses the transition of the mapping that just ended. */
-  private lastReplace(elementId: string, layerId: string): Mapping | null {
+  private lastReplace(componentId: string): Mapping | null {
     let best = 0, t: Mapping | null = null;
-    for (const m of this.preset?.mappings ?? []) {
-      if (m.elementId === elementId && m.layerId === layerId && m.mode === "replace") {
+    for (const m of this.byTarget.get(componentId) ?? []) {
+      if (m.mode === "replace") {
         const s = this.rt.get(m.id)?.since ?? 0;
         if (s >= best) { best = s; t = m; }
       }

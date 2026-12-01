@@ -1,29 +1,40 @@
 // DOM renderer shared by the OBS overlay and the control panel preview.
 //
+// Rendering is FLAT: every component is drawn as one absolutely positioned
+// sprite directly under the stage, placed with a CSS transform computed from
+// its world transform (see rig.ts). This is what makes selective inheritance,
+// pivots and attachment points possible, and it keeps large rigs cheap.
+//
 // Performance notes:
-// * Elements/layers are real DOM nodes positioned with CSS transforms
-//   (GPU-composited). Nothing re-renders wholesale on input.
 // * Each sprite caches its last asset / transform / frame and only touches the
-//   DOM when a value actually changes.
-// * requestAnimationFrame only runs while something is animating (frame
-//   sequences, timed one-shots, cursor smoothing). When idle, the overlay
-//   costs ~0% CPU. Animated GIF/WebP play natively without any JS.
+//   DOM when a value actually changes. Hidden subtrees skip resolution.
+// * Mapping motion (offset/rotate/scale) is tweened in JS, not with CSS
+//   transitions, so children stay glued to parents that move every frame.
+// * requestAnimationFrame only runs while something animates (frames, tweens,
+//   timed states, cursor smoothing). When idle, the overlay costs ~0% CPU.
 
-import { Engine, type ResolvedSprite } from "./engine";
-import type { Asset, ElementDef, InputEvent, Library, LiveSettings, Preset, ScreenRect } from "./types";
+import { Engine } from "./engine";
+import { computeWorlds, cssTransform, EASE, indexRig, localToCanvas, NO_DELTA, worldOf, type Delta, type RigIndex, type World } from "./rig";
+import type { Asset, Component, InputEvent, Library, LiveSettings, Preset, ScreenRect } from "./types";
 
 export interface RendererOptions {
   /** Base URL for artwork, e.g. "" (same origin) or "http://127.0.0.1:47913" */
   artBase: string;
-  /** Preview mode draws placeholders for missing art and element outlines. */
+  /** Preview mode draws placeholders for missing art. */
   preview?: boolean;
   onMissingAsset?: (assetId: string) => void;
 }
 
-const EASING: Record<string, string> = { "ease-out": "ease-out", linear: "linear", "ease-in-out": "ease-in-out", overshoot: "cubic-bezier(.34,1.56,.64,1)" };
+const CSS_EASING: Record<string, string> = { "ease-out": "ease-out", linear: "linear", "ease-in-out": "ease-in-out", overshoot: "cubic-bezier(.34,1.56,.64,1)" };
 
 export function assetUrl(base: string, asset: Asset, file = asset.files[0]) {
   return `${base}/art/${asset.id}/${encodeURIComponent(file ?? "")}`;
+}
+
+/** Pixel size of one frame of an asset (0 if unknown). */
+export function assetSize(a: Asset | undefined): { w: number; h: number } {
+  if (!a) return { w: 0, h: 0 };
+  return a.kind === "spritesheet" ? { w: a.width / a.cols, h: a.height / a.rows } : { w: a.width, h: a.height };
 }
 
 class Sprite {
@@ -34,53 +45,54 @@ class Sprite {
   private frame = -1;
   private start = 0;
   private loop = true;
-  private visible: boolean | null = null;
-  private transition = -1;
-  private easing = "";
-  constructor(private host: HTMLElement, private r: Renderer, private isOverlay: boolean) {}
+  private shown: boolean | null = null;
+  private opacity = -1;
+  private z = -1;
+  private fade = "";
+  constructor(private stage: HTMLElement, private r: Renderer, private isOverlay: boolean) {}
 
-  set(s: ResolvedSprite, now: number) {
-    if (s.assetId !== this.assetId) {
-      this.assetId = s.assetId;
-      this.asset = s.assetId ? this.r.assets.get(s.assetId) ?? null : null;
-      this.build(s.assetId);
+  setAsset(assetId: string | null, start: number, loop: boolean, now: number) {
+    if (assetId !== this.assetId) {
+      this.assetId = assetId;
+      this.asset = assetId ? this.r.assets.get(assetId) ?? null : null;
+      this.build(assetId);
       this.frame = -1;
-      this.start = s.start || now;
-    } else if (s.start && s.start !== this.start && this.asset && this.asset.kind !== "image") {
-      this.start = s.start; // re-trigger restarts frame animations
+      this.start = start || now;
+    } else if (start && start !== this.start && this.asset && this.asset.kind !== "image") {
+      this.start = start; // re-trigger restarts frame animations
       this.frame = -1;
     }
-    this.loop = s.loop;
+    this.loop = loop;
+  }
+
+  /** Places the sprite. `shown` false hides it (overlays fade via CSS opacity). */
+  place(tf: string, shown: boolean, opacity: number, z: number, fadeMs = 0, easing = "ease-out") {
     if (!this.node) return;
-    const animOn = this.r.live.animationsEnabled;
-    const tms = animOn ? s.transitionMs : 0;
-    if (tms !== this.transition || s.easing !== this.easing) {
-      this.easing = s.easing;
-      this.transition = tms;
-      const ease = EASING[s.easing] ?? "ease-out";
-      this.node.style.transition = tms > 0 ? `transform ${tms}ms ${ease}, opacity ${tms}ms ${ease}` : "none";
+    if (tf !== this.transform) { this.transform = tf; this.node.style.transform = tf; }
+    if (z !== this.z) { this.z = z; this.node.style.zIndex = String(z); }
+    if (this.isOverlay) {
+      const fade = fadeMs > 0 && this.r.live.animationsEnabled ? `opacity ${fadeMs}ms ${CSS_EASING[easing] ?? "ease-out"}` : "none";
+      if (fade !== this.fade) { this.fade = fade; this.node.style.transition = fade; }
     }
-    const tf = `translate(-50%,-50%) translate(${s.offsetX}px,${s.offsetY}px) rotate(${s.rotate}deg) scale(${s.scale})`;
-    if (tf !== this.transform) {
-      this.transform = tf;
-      this.node.style.transform = tf;
-    }
-    if (s.visible !== this.visible) {
-      this.visible = s.visible;
-      this.node.style.opacity = s.visible ? "1" : "0";
-      if (!this.isOverlay) this.node.style.visibility = s.visible ? "visible" : "hidden";
-    }
+    const o = shown ? opacity : 0;
+    if (o !== this.opacity) { this.opacity = o; this.node.style.opacity = String(o); }
+    if (!this.isOverlay && shown !== this.shown) { this.shown = shown; this.node.style.visibility = shown ? "visible" : "hidden"; }
   }
 
   private build(assetId: string | null) {
     this.node?.remove();
     this.node = null;
+    this.transform = "";
+    this.shown = null;
+    this.opacity = -1;
+    this.z = -1;
+    this.fade = "";
     if (!assetId) return;
     const a = this.asset;
     if (!a || !a.files.length) {
       this.r.reportMissing(assetId);
       if (this.r.opts.preview) this.node = this.placeholder("Missing art");
-      if (this.node) this.host.appendChild(this.node);
+      if (this.node) this.stage.appendChild(this.node);
       return;
     }
     if (a.kind === "spritesheet") {
@@ -102,6 +114,7 @@ class Sprite {
         if (this.r.opts.preview && this.node === img) {
           const ph = this.placeholder("Image failed to load");
           ph.style.transform = img.style.transform;
+          ph.style.zIndex = img.style.zIndex;
           img.replaceWith(ph);
           this.node = ph;
         }
@@ -109,11 +122,7 @@ class Sprite {
       this.node = img;
       if (a.kind === "frames") this.r.preload(a);
     }
-    this.node.style.opacity = "1";
-    this.transform = "";
-    this.visible = null;
-    this.transition = -1;
-    this.host.appendChild(this.node);
+    this.stage.appendChild(this.node);
   }
 
   private placeholder(text: string) {
@@ -131,7 +140,7 @@ class Sprite {
     if (count <= 1) return false;
     let f = 0;
     let more = false;
-    if (this.r.live.animationsEnabled && this.visible !== false) {
+    if (this.r.live.animationsEnabled && this.opacity !== 0) {
       const fps = a.fps * this.r.engine.speed();
       const raw = Math.floor(((now - this.start) / 1000) * fps);
       const loop = this.loop && a.loop;
@@ -157,21 +166,19 @@ class Sprite {
   }
 }
 
-interface LayerView {
-  id: string;
-  node: HTMLDivElement;
+interface Tween { from: Delta; to: Delta; t0: number; dur: number; ease: string }
+
+interface ComponentView {
   base: Sprite;
   overlays: Map<string, Sprite>;
+  cur: Delta;       // current (tweened) mapping motion
+  tween: Tween | null;
+  fx: number;       // smoothed cursor-follow offset
+  fy: number;
 }
 
-interface ElementView {
-  def: ElementDef;
-  node: HTMLDivElement;
-  layers: LayerView[];
-  fx: number; // smoothed follow offset
-  fy: number;
-  lastTf: string;
-}
+const sameDelta = (a: Delta, b: Delta) => a.dx === b.dx && a.dy === b.dy && a.rotation === b.rotation && a.scale === b.scale;
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export class Renderer {
   engine = new Engine();
@@ -179,14 +186,15 @@ export class Renderer {
   live: LiveSettings = { ...this.engine.live };
   screen: ScreenRect = { x: 0, y: 0, w: 1920, h: 1080 };
   stage: HTMLDivElement;
-  private views: ElementView[] = [];
+  rig: RigIndex = indexRig([]);
+  private views = new Map<string, ComponentView>();
   private raf = 0;
   private preloaded = new Set<string>();
   private missing = new Set<string>();
   private resizeObs: ResizeObserver;
   private lastFrame = performance.now();
   private structureKey = "";
-  /** Called after each processed frame (used for the editor's live highlights). */
+  /** Called after each processed frame. */
   onFrame?: () => void;
 
   constructor(private root: HTMLElement, public opts: RendererOptions) {
@@ -208,43 +216,31 @@ export class Renderer {
     this.assets = new Map(library.assets.map((a) => [a.id, a]));
     this.missing.clear();
     this.engine.setPreset(preset, library);
-    // Rebuild DOM only when the element/layer structure or assets change;
-    // position-only edits just update transforms.
-    const key = JSON.stringify([
-      preset.elements.map((e) => [e.id, e.layers.map((l) => l.id)]),
-      library.assets.map((a) => [a.id, a.files, a.kind, a.cols, a.rows, a.width, a.height]),
-    ]);
+    this.rig = indexRig(preset.components);
+    // Sprites are only rebuilt when components are added/removed or assets
+    // change; moves, reparenting and reordering just update transforms / z.
+    const key = JSON.stringify([preset.components.map((c) => c.id), library.assets.map((a) => [a.id, a.files, a.kind, a.cols, a.rows, a.width, a.height])]);
     if (key !== this.structureKey) {
       this.structureKey = key;
-      this.build(preset);
-    } else {
-      for (const v of this.views) v.def = preset.elements.find((e) => e.id === v.def.id)!;
+      this.build(preset.components);
     }
     this.stage.style.width = `${preset.canvas.width}px`;
     this.stage.style.height = `${preset.canvas.height}px`;
     this.stage.style.display = this.live.overlayVisible ? "" : "none";
     this.fit();
-    this.render(true);
+    this.render();
   }
 
-  private build(preset: Preset) {
-    for (const v of this.views) {
-      for (const l of v.layers) { l.base.destroy(); l.overlays.forEach((s) => s.destroy()); }
-      v.node.remove();
+  private build(components: Component[]) {
+    const keep = new Map<string, ComponentView>();
+    for (const c of components) {
+      const old = this.views.get(c.id);
+      if (old) { old.base.destroy(); old.overlays.forEach((s) => s.destroy()); }
+      // keep motion state so an asset edit doesn't make a moving part jump
+      keep.set(c.id, { base: new Sprite(this.stage, this, false), overlays: new Map(), cur: old?.cur ?? { ...NO_DELTA }, tween: null, fx: old?.fx ?? 0, fy: old?.fy ?? 0 });
     }
-    this.views = preset.elements.map((def) => {
-      const node = document.createElement("div");
-      node.className = "hs-element";
-      node.dataset.id = def.id;
-      this.stage.appendChild(node);
-      const layers = def.layers.map((l) => {
-        const ln = document.createElement("div");
-        ln.className = "hs-layer";
-        node.appendChild(ln);
-        return { id: l.id, node: ln, base: new Sprite(ln, this, false), overlays: new Map<string, Sprite>() };
-      });
-      return { def, node, layers, fx: 0, fy: 0, lastTf: "" };
-    });
+    for (const [id, v] of this.views) if (!keep.has(id)) { v.base.destroy(); v.overlays.forEach((s) => s.destroy()); }
+    this.views = keep;
   }
 
   fit() {
@@ -273,11 +269,11 @@ export class Renderer {
   request() {
     if (!this.raf) this.raf = requestAnimationFrame(() => {
       this.raf = 0;
-      this.render(false);
+      this.render();
     });
   }
 
-  private render(force: boolean) {
+  private render() {
     const now = performance.now();
     const dt = Math.min(100, now - this.lastFrame);
     this.lastFrame = now;
@@ -286,56 +282,70 @@ export class Renderer {
     this.engine.evaluate(now);
     let more = this.engine.busy(now);
     const cursor = this.engine.cursorNormalized(this.screen);
-    // Exponential smoothing that is frame-rate independent.
     const sm = p.mouse.smoothing;
-    const alpha = sm <= 0 ? 1 : 1 - Math.pow(sm, dt / 16.67);
+    const alpha = sm <= 0 ? 1 : 1 - Math.pow(sm, dt / 16.67); // frame-rate independent smoothing
+    const animOn = this.live.animationsEnabled;
+    const worlds = new Map<string, World>();
 
-    this.views.forEach((v, zi) => {
-      const d = v.def;
-      if (!d) return;
-      v.node.style.zIndex = String(zi);
-      v.node.style.display = d.visible ? "" : "none";
-      if (!d.visible) return;
-      let tx = 0, ty = 0, rot = 0;
-      if (d.follow.enabled && this.live.mouseMoveEnabled) {
-        const gx = cursor.x * d.follow.rangeX * (d.follow.invertX ? -1 : 1);
-        const gy = cursor.y * d.follow.rangeY * (d.follow.invertY ? -1 : 1);
+    this.rig.order.forEach((c, i) => {
+      const v = this.views.get(c.id);
+      if (!v) return;
+      const parent = c.parentId ? this.rig.byId.get(c.parentId) : undefined;
+      const pw = parent ? worlds.get(parent.id) : undefined;
+      if (pw && !pw.visible || !c.visible) {
+        // hidden subtree: no resolution work, just hide
+        worlds.set(c.id, { ...(pw ?? worldOf(c, undefined, undefined)), visible: false });
+        v.base.place("", false, 0, i * 2);
+        v.overlays.forEach((s) => s.place("", false, 0, i * 2 + 1));
+        return;
+      }
+      const res = this.engine.resolve(c.id, c.assetId, now);
+
+      // tween mapping motion towards its target
+      const target: Delta = { dx: res.base.offsetX, dy: res.base.offsetY, rotation: res.base.rotate, scale: res.base.scale };
+      if (!v.tween || !sameDelta(v.tween.to, target)) {
+        v.tween = { from: { ...v.cur }, to: target, t0: now, dur: animOn ? res.base.transitionMs : 0, ease: res.base.easing };
+      }
+      const tw = v.tween;
+      const t = tw.dur > 0 ? Math.min(1, (now - tw.t0) / tw.dur) : 1;
+      const e = (EASE[tw.ease] ?? EASE["ease-out"])(t);
+      v.cur = { dx: lerp(tw.from.dx, tw.to.dx, e), dy: lerp(tw.from.dy, tw.to.dy, e), rotation: lerp(tw.from.rotation, tw.to.rotation, e), scale: lerp(tw.from.scale, tw.to.scale, e) };
+      if (t < 1) more = true;
+
+      // cursor follow (in parent space)
+      let fRot = 0;
+      if (c.follow.enabled && this.live.mouseMoveEnabled) {
+        const gx = cursor.x * c.follow.rangeX * (c.follow.invertX ? -1 : 1);
+        const gy = cursor.y * c.follow.rangeY * (c.follow.invertY ? -1 : 1);
         v.fx += (gx - v.fx) * alpha;
         v.fy += (gy - v.fy) * alpha;
         if (Math.abs(gx - v.fx) > 0.05 || Math.abs(gy - v.fy) > 0.05) more = true;
-        tx = v.fx; ty = v.fy;
-        rot = d.follow.rangeX ? (v.fx / d.follow.rangeX) * d.follow.rotate : 0;
+        fRot = c.follow.rangeX ? (v.fx / c.follow.rangeX) * c.follow.rotate : 0;
+      } else {
+        v.fx = 0; v.fy = 0;
       }
-      const tf = `translate(${d.x + tx}px, ${d.y + ty}px) rotate(${d.rotation + rot}deg) scale(${d.scale * (d.flipX ? -1 : 1)}, ${d.scale})`;
-      if (tf !== v.lastTf || force) {
-        v.lastTf = tf;
-        v.node.style.transform = tf;
-        v.node.style.opacity = String(d.opacity);
-      }
-      d.layers.forEach((ld, li) => {
-        const lv = v.layers[li];
-        if (!lv) return;
-        lv.node.style.display = ld.visible ? "" : "none";
-        lv.node.style.transform = `translate(${ld.offsetX}px, ${ld.offsetY}px) rotate(${ld.rotation}deg) scale(${ld.scale})`;
-        if (!ld.visible) return;
-        const res = this.engine.resolveLayer(d.id, ld.id, ld.assetId, now);
-        lv.base.set(res.base, now);
-        if (lv.base.tick(now)) more = true;
-        const seen = new Set<string>();
-        for (const o of res.overlays) {
-          seen.add(o.key);
-          let s = lv.overlays.get(o.key);
-          if (!s) {
-            if (!o.visible) continue; // create lazily on first activation
-            s = new Sprite(lv.node, this, true);
-            lv.overlays.set(o.key, s);
-          }
-          s.set(o, now);
-          if (s.node) s.node.style.zIndex = "1";
-          if (o.visible && s.tick(now)) more = true;
+
+      const w = worldOf(c, parent, pw, { dx: v.cur.dx + v.fx, dy: v.cur.dy + v.fy, rotation: v.cur.rotation + fRot, scale: v.cur.scale });
+      worlds.set(c.id, w);
+
+      v.base.setAsset(res.base.assetId, res.base.start, res.base.loop, now);
+      v.base.place(cssTransform(w, c.pivotX, c.pivotY), res.base.visible, w.opacity, i * 2);
+      if (v.base.tick(now)) more = true;
+
+      const seen = new Set<string>();
+      for (const o of res.overlays) {
+        seen.add(o.key);
+        let s = v.overlays.get(o.key);
+        if (!s) {
+          if (!o.visible) continue; // created lazily on first activation
+          s = new Sprite(this.stage, this, true);
+          v.overlays.set(o.key, s);
         }
-        for (const [k, s] of lv.overlays) if (!seen.has(k)) { s.destroy(); lv.overlays.delete(k); }
-      });
+        s.setAsset(o.assetId, o.start, o.loop, now);
+        s.place(cssTransform(w, c.pivotX, c.pivotY, { dx: o.offsetX, dy: o.offsetY, rotation: o.rotate, scale: o.scale }), o.visible, w.opacity, i * 2 + 1, o.transitionMs, o.easing);
+        if (o.visible && s.tick(now)) more = true;
+      }
+      for (const [k, s] of v.overlays) if (!seen.has(k)) { s.destroy(); v.overlays.delete(k); }
     });
     this.onFrame?.();
     if (more) this.request();
@@ -356,18 +366,34 @@ export class Renderer {
     this.opts.onMissingAsset?.(id);
   }
 
-  /** Bounding boxes in canvas coordinates (used by the layout editor). */
-  elementBox(def: ElementDef): { w: number; h: number } {
-    let w = 0, h = 0;
-    for (const l of def.layers) {
-      const a = l.assetId ? this.assets.get(l.assetId) : undefined;
-      if (!a) continue;
-      const aw = a.kind === "spritesheet" ? a.width / a.cols : a.width;
-      const ah = a.kind === "spritesheet" ? a.height / a.rows : a.height;
-      w = Math.max(w, (aw || 100) * l.scale + Math.abs(l.offsetX) * 2);
-      h = Math.max(h, (ah || 100) * l.scale + Math.abs(l.offsetY) * 2);
+  /** World transforms at rest (no input motion) — what the layout editor edits. */
+  restWorlds(): Map<string, World> {
+    return computeWorlds(this.rig);
+  }
+
+  /**
+   * Editor box for a component in canvas space: centre, size and rotation of
+   * its artwork, or the axis-aligned bounds of its descendants for art-less groups.
+   */
+  componentBox(id: string, worlds = this.restWorlds()): { cx: number; cy: number; w: number; h: number; rotation: number } | null {
+    const c = this.rig.byId.get(id);
+    const w = worlds.get(id);
+    if (!c || !w) return null;
+    const { w: aw, h: ah } = assetSize(c.assetId ? this.assets.get(c.assetId) : undefined);
+    if (c.assetId) {
+      const ctr = localToCanvas(w, -c.pivotX, -c.pivotY);
+      return { cx: ctr.x, cy: ctr.y, w: (aw || 100) * Math.abs(w.scaleX), h: (ah || 100) * Math.abs(w.scaleY), rotation: w.rotation };
     }
-    return { w: w || 120, h: h || 120 };
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const child of this.rig.children.get(id) ?? []) {
+      const b = this.componentBox(child.id, worlds);
+      if (!b) continue;
+      const r = Math.max(b.w, b.h) / 2; // conservative for rotated children
+      x0 = Math.min(x0, b.cx - (b.rotation ? r : b.w / 2)); x1 = Math.max(x1, b.cx + (b.rotation ? r : b.w / 2));
+      y0 = Math.min(y0, b.cy - (b.rotation ? r : b.h / 2)); y1 = Math.max(y1, b.cy + (b.rotation ? r : b.h / 2));
+    }
+    if (!Number.isFinite(x0)) return { cx: w.x, cy: w.y, w: 60, h: 60, rotation: 0 };
+    return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0, rotation: 0 };
   }
 
   destroy() {
@@ -380,9 +406,7 @@ export class Renderer {
 /** Base CSS for the renderer (injected once). */
 export const RENDERER_CSS = `
 .hs-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; pointer-events: none; }
-.hs-element { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; }
-.hs-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; }
-.hs-sprite { position: absolute; left: 0; top: 0; transform-origin: 50% 50%; max-width: none; user-select: none; image-rendering: auto; }
+.hs-sprite { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; user-select: none; image-rendering: auto; will-change: transform; }
 .hs-missing { width: 120px; height: 120px; border: 3px dashed #ff5c7a; color: #ff5c7a; background: rgba(255,92,122,.08);
   display: flex; align-items: center; justify-content: center; text-align: center; font: 600 13px system-ui; border-radius: 10px; }
 `;

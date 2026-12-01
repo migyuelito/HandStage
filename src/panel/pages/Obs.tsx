@@ -70,7 +70,7 @@ export function ObsPage() {
                 <li>Make sure HandStage is running (check the tray icon) and step 3 shows “overlay connected”.</li>
                 <li>Copy the URL again — a new token or port invalidates old URLs.</li>
                 <li>Click <b>Test in browser</b>. If it works there but not in OBS, right-click the source → <b>Properties</b> → <b>Refresh cache of current page</b>.</li>
-                <li>Check the preset actually has elements with artwork (Layout Editor).</li>
+                <li>Check the preset actually has visible components with artwork (Rig Editor).</li>
               </ul>
             </details>
             <details>

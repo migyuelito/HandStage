@@ -89,28 +89,28 @@ export function AnimationPage() {
         </div>
         <div className="col">
           <Card title="Preview"><Preview className="anim-preview" /></Card>
-          <Card title="Elements that follow the cursor">
-            <p className="hint">The element stays in place and is nudged within this range as your cursor moves — great for a mouse + hand. For a cursor that roams freely, use a large range.</p>
-            {preset.elements.map((el) => (
+          <Card title="Parts that follow the cursor">
+            <p className="hint">The part (and everything attached to it) stays in place and is nudged within this range as your cursor moves — great for a mouse + hand. For a cursor that roams freely, use a large range.</p>
+            {preset.components.filter((c) => !c.parentId || c.follow.enabled).map((el) => (
               <div key={el.id} className="follow-row">
-                <Toggle label={el.name} checked={el.follow.enabled} onChange={(v) => editPreset((p) => { p.elements.find((e) => e.id === el.id)!.follow.enabled = v; })} />
+                <Toggle label={el.name} checked={el.follow.enabled} onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.enabled = v; })} />
                 {el.follow.enabled && (
                   <div className="grid4">
-                    <Field label="Range X"><NumberInput value={el.follow.rangeX} min={0} suffix="px" onChange={(v) => editPreset((p) => { p.elements.find((e) => e.id === el.id)!.follow.rangeX = v; })} /></Field>
-                    <Field label="Range Y"><NumberInput value={el.follow.rangeY} min={0} suffix="px" onChange={(v) => editPreset((p) => { p.elements.find((e) => e.id === el.id)!.follow.rangeY = v; })} /></Field>
-                    <Field label="Tilt"><NumberInput value={el.follow.rotate} min={-90} max={90} suffix="°" onChange={(v) => editPreset((p) => { p.elements.find((e) => e.id === el.id)!.follow.rotate = v; })} /></Field>
+                    <Field label="Range X"><NumberInput value={el.follow.rangeX} min={0} suffix="px" onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.rangeX = v; })} /></Field>
+                    <Field label="Range Y"><NumberInput value={el.follow.rangeY} min={0} suffix="px" onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.rangeY = v; })} /></Field>
+                    <Field label="Tilt"><NumberInput value={el.follow.rotate} min={-90} max={90} suffix="°" onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.rotate = v; })} /></Field>
                     <div className="field">
                       <span className="field-label">Invert</span>
                       <div className="row gap">
-                        <label className="mini-check"><input type="checkbox" checked={el.follow.invertX} onChange={(e) => editPreset((p) => { p.elements.find((x) => x.id === el.id)!.follow.invertX = e.target.checked; })} /> X</label>
-                        <label className="mini-check"><input type="checkbox" checked={el.follow.invertY} onChange={(e) => editPreset((p) => { p.elements.find((x) => x.id === el.id)!.follow.invertY = e.target.checked; })} /> Y</label>
+                        <label className="mini-check"><input type="checkbox" checked={el.follow.invertX} onChange={(e) => editPreset((p) => { p.components.find((x) => x.id === el.id)!.follow.invertX = e.target.checked; })} /> X</label>
+                        <label className="mini-check"><input type="checkbox" checked={el.follow.invertY} onChange={(e) => editPreset((p) => { p.components.find((x) => x.id === el.id)!.follow.invertY = e.target.checked; })} /> Y</label>
                       </div>
                     </div>
                   </div>
                 )}
               </div>
             ))}
-            {!preset.elements.length && <span className="hint">No elements yet.</span>}
+            {!preset.components.length && <span className="hint">No components yet.</span>}
           </Card>
         </div>
       </div>

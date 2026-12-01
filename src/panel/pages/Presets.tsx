@@ -17,7 +17,7 @@ export function PresetsPage() {
 
   const usedAssets = useMemo(() => {
     const ids = new Set<string>();
-    preset?.elements.forEach((e) => e.layers.forEach((l) => l.assetId && ids.add(l.assetId)));
+    preset?.components.forEach((c) => c.assetId && ids.add(c.assetId));
     preset?.mappings.forEach((m) => { if (m.assetId) ids.add(m.assetId); if (m.releaseAssetId) ids.add(m.releaseAssetId); });
     return [...ids];
   }, [preset]);

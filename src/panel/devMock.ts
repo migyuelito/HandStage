@@ -9,7 +9,10 @@ export function installDevMock() {
   const token = params.get("token") ?? "";
   const port = Number(params.get("port") ?? 47913);
   let config: any = null;
-  const ready = new Promise<void>((resolve) => {
+  const ready = params.has("local")
+    // ?local: read public/hs-preset.json + hs-library.json instead of the live app
+    ? Promise.all([fetch("/hs-preset.json").then((r) => r.json()), fetch("/hs-library.json").then((r) => r.json())]).then(([preset, library]) => { config = { preset, library }; })
+    : new Promise<void>((resolve) => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?role=panel&token=${token}`);
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);

@@ -15,6 +15,9 @@
 | Frame timing | Frames play at a fixed FPS per animation; there is no per-frame millisecond field. | Duplicate a frame to hold it longer (frame editor). |
 | Frame edits | Frames removed in the frame editor stay on disk until the asset is replaced or deleted. | Harmless; it keeps undo simple. |
 | Pinned states | Pins on the Art States page only affect that preview. | By design; use a Pose + ⚡ or a hotkey to show a pose on stream. |
+| Own-window keyboard | While HandStage's own control panel window has focus, its keyboard hook doesn't see keystrokes, so global hotkeys and key tracking pause until another window is focused. (Found in Phase 1 testing; this behaviour predates it.) | Click into your game/app before pressing hotkeys; mouse tracking is unaffected. |
+| Rig transforms | Parent transforms combine as position/rotation/scale without shear (like most 2D rigging tools); a child of a non-uniformly scaled, rotated parent won't skew. Attachment points carry position only, not rotation. | Use separate scale on the child, or rotate the child itself. |
+| Rig editor | No pivot drag handle yet (pivot is numeric); no context menus or simple/advanced toggle yet; art-less groups show their box only once selected (pick them in the tree). | Planned for the rest of the component editor work. |
 | Simulator | The Live Preview simulator affects only the preview, never OBS. | By design, so tests never appear on stream. |
 | Tracking area | One calibration rectangle per preset. | Choose your main monitor or tablet area. |
 | Native-window UI testing | The control panel was visually tested in a browser against the live app (dev shim); native file dialogs and drag-and-drop were not driven automatically. | See TEST_REPORT.md. |

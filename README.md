@@ -12,10 +12,11 @@ It is separate from your VTuber model. It does not need a webcam, face tracking,
 
 - **Global input**: keys, combinations, key groups, mouse buttons (including side buttons), scroll, and cursor movement.
 - **Your art, no editor lock-in**: PNG, WebP, GIF, SVG and JPG files, frame sequences, and sprite sheets. Drag and drop to import.
-- **Flexible mapping**: *when* (a key, combo, group, any key, mouse button, scroll, movement, or a manual trigger) → *show* (an image on a layer) → *how* (replace or overlay; hold, play once, or toggle), plus priority, offset, rotation, scale, transition, and a release frame.
+- **Flexible mapping**: *when* (a key, combo, group, any key, mouse button, scroll, movement, or a manual trigger) → *show* (an image on any part of your rig) → *how* (replace or overlay; hold, play once, or toggle), plus priority, offset, rotation, scale, transition, and a release frame.
 - **Layered states**: holding W + A + Shift + left click shows the right combination. Releasing one key falls back to whatever is still held, never wrongly back to idle.
-- **Live control**: show/hide, art sets, presets, element and layer toggles, custom animations, and emergency stop. Use the Dashboard, the tray, or global hotkeys; OBS updates instantly with no refresh.
-- **Art States board**: every element → layer → idle art and states on one screen. Swap art inline, set priorities, toggle layers, and pin any state into the preview without pressing a key. One click adds an alternate hand, mouse or keyboard pose.
+- **Live control**: show/hide, art sets, presets, per-part visibility toggles, custom animations, and emergency stop. Use the Dashboard, the tray, or global hotkeys; OBS updates instantly with no refresh.
+- **Component rigs**: build a rig from any number of parts in a tree (hand → finger → joint, mouse → buttons, keyboard → keys). Each part has position, rotation, separate X/Y scale, opacity, pivot, visibility and lock, and chooses which of its parent's movements it follows. Attachment points let parts snap onto named spots of their parent. Edited visually in the **Rig Editor** with drag/scale/rotate handles, drag-and-drop tree, grouping, undo/redo and rig lock. Old presets upgrade automatically.
+- **Art States board**: every part's idle art and states on one screen. Swap art inline, set priorities, toggle layers, and pin any state into the preview without pressing a key. One click adds an alternate hand, mouse or keyboard pose.
 - **Frame sequence editor**: play and scrub frames, reorder, duplicate (to hold a frame longer), remove, reverse, ping-pong.
 - **Themes**: complete alternate artwork (Day/Night/outfits) that swaps any image without touching mappings, with live switching from the Dashboard or hotkeys.
 - **Transitions**: per-state duration and easing (smooth, linear, in-out, bouncy overshoot), plus a global animation speed.
@@ -29,7 +30,7 @@ It is separate from your VTuber model. It does not need a webcam, face tracking,
 1. Install HandStage (see [docs/INSTALL.md](docs/INSTALL.md)) and launch it.
 2. The **Sample Paws** preset is loaded, so press keys or click to watch the Dashboard preview react.
 3. Go to **OBS Setup**, click **Copy**, and add a **Browser** source in OBS with that URL and the shown width and height.
-4. Import your own art in the **Art Library**, place it in the **Layout Editor**, and wire it up in **Input Mapping**.
+4. Import your own art in the **Art Library**, build your rig in the **Rig Editor**, and wire it up in **Input Mapping**.
 
 Guides:
 

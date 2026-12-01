@@ -1,0 +1,138 @@
+// Editing operations on a preset's component tree. Pure functions that mutate
+// the preset they are given (the panel passes a draft copy), so every
+// operation is undoable with the panel's snapshot undo and unit-testable.
+
+import { computeWorlds, descendants, indexRig, localFromWorld, wouldCycle } from "./rig";
+import { defaultComponent, uid } from "./schema";
+import type { Component, Preset } from "./types";
+
+const find = (p: Preset, id: string) => p.components.find((c) => c.id === id);
+
+export function addComponent(p: Preset, partial: Partial<Component>): Component {
+  const c = defaultComponent(partial);
+  c.home = { x: c.x, y: c.y, rotation: c.rotation, scaleX: c.scaleX, scaleY: c.scaleY };
+  p.components.push(c);
+  return c;
+}
+
+/** Moves `id` under `newParent` (null = root) without changing where it appears on the canvas. */
+export function reparentKeepWorld(p: Preset, id: string, newParent: string | null): boolean {
+  const idx = indexRig(p.components);
+  const c = find(p, id);
+  if (!c || c.parentId === newParent || wouldCycle(idx, id, newParent)) return false;
+  const worlds = computeWorlds(idx);
+  const w = worlds.get(id)!;
+  const np = newParent ? find(p, newParent) : undefined;
+  c.parentId = newParent;
+  c.attachTo = null;
+  Object.assign(c, localFromWorld(c, np, np ? worlds.get(np.id) : undefined, w));
+  // last sibling = drawn on top of its new siblings
+  p.components.splice(p.components.indexOf(c), 1);
+  p.components.push(c);
+  return true;
+}
+
+/** Copies a component and all its descendants (new ids), offset so the copy is visible. */
+export function duplicateSubtree(p: Preset, id: string, offset = 30): string | null {
+  const idx = indexRig(p.components);
+  const root = find(p, id);
+  if (!root) return null;
+  const ids = [id, ...descendants(idx, id)];
+  const remap = new Map(ids.map((x) => [x, uid()]));
+  const copies = ids.map((x) => {
+    const c = structuredClone(find(p, x)!);
+    c.id = remap.get(x)!;
+    if (c.parentId && remap.has(c.parentId)) c.parentId = remap.get(c.parentId)!;
+    c.attachPoints = c.attachPoints.map((a) => ({ ...a }));
+    return c;
+  });
+  copies[0].name = `${root.name} copy`;
+  copies[0].x += offset;
+  copies[0].y += offset;
+  p.components.push(...copies);
+  return copies[0].id;
+}
+
+/** Deletes a component, its descendants and the mappings that target them. Returns how many mappings went. */
+export function deleteSubtree(p: Preset, id: string): number {
+  const ids = new Set([id, ...descendants(indexRig(p.components), id)]);
+  p.components = p.components.filter((c) => !ids.has(c.id));
+  const before = p.mappings.length;
+  p.mappings = p.mappings.filter((m) => !ids.has(m.componentId));
+  return before - p.mappings.length;
+}
+
+/** Wraps a component in a new group placed at its position. Returns the group id. */
+export function groupComponent(p: Preset, id: string, name = "Group"): string | null {
+  const c = find(p, id);
+  if (!c) return null;
+  const g = defaultComponent({ name, type: "group", parentId: c.parentId, x: c.x, y: c.y });
+  g.home = { x: g.x, y: g.y, rotation: 0, scaleX: 1, scaleY: 1 };
+  p.components.splice(p.components.indexOf(c), 0, g); // group takes the component's slot in draw order
+  reparentKeepWorld(p, id, g.id);
+  return g.id;
+}
+
+/** Moves a group's children up to the group's parent (keeping their poses) and removes the group. */
+export function ungroup(p: Preset, groupId: string): boolean {
+  const g = find(p, groupId);
+  if (!g) return false;
+  const kids = p.components.filter((c) => c.parentId === groupId).map((c) => c.id);
+  for (const k of kids) reparentKeepWorld(p, k, g.parentId);
+  // put the freed children where the group was in draw order
+  const freed = p.components.filter((c) => kids.includes(c.id));
+  p.components = p.components.filter((c) => !kids.includes(c.id));
+  p.components.splice(p.components.indexOf(find(p, groupId)!), 0, ...freed);
+  deleteSubtree(p, groupId);
+  return true;
+}
+
+function siblings(p: Preset, c: Component) {
+  return p.components.filter((x) => x.parentId === c.parentId);
+}
+
+/** Moves a component one step up (+1, drawn later/on top) or down (-1) among its siblings. */
+export function moveAmongSiblings(p: Preset, id: string, dir: 1 | -1): boolean {
+  const c = find(p, id);
+  if (!c) return false;
+  const sib = siblings(p, c);
+  const other = sib[sib.indexOf(c) + dir];
+  if (!other) return false;
+  const a = p.components.indexOf(c), b = p.components.indexOf(other);
+  [p.components[a], p.components[b]] = [p.components[b], p.components[a]];
+  return true;
+}
+
+/** Makes the component a child of its previous sibling. */
+export function indent(p: Preset, id: string): boolean {
+  const c = find(p, id);
+  if (!c) return false;
+  const sib = siblings(p, c);
+  const prev = sib[sib.indexOf(c) - 1];
+  return prev ? reparentKeepWorld(p, id, prev.id) : false;
+}
+
+/** Makes the component a sibling of its parent, placed right after it. */
+export function outdent(p: Preset, id: string): boolean {
+  const c = find(p, id);
+  const parent = c?.parentId ? find(p, c.parentId) : undefined;
+  if (!c || !parent) return false;
+  reparentKeepWorld(p, id, parent.parentId);
+  p.components.splice(p.components.indexOf(c), 1);
+  p.components.splice(p.components.indexOf(parent) + 1, 0, c);
+  return true;
+}
+
+export function setAllLocked(p: Preset, locked: boolean) {
+  p.components.forEach((c) => (c.locked = locked));
+}
+
+/** A component is effectively locked if it or any ancestor is locked. */
+export function isLocked(p: Preset, id: string): boolean {
+  let c = find(p, id);
+  while (c) {
+    if (c.locked) return true;
+    c = c.parentId ? find(p, c.parentId) : undefined;
+  }
+  return false;
+}

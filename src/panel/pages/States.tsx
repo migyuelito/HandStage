@@ -8,6 +8,7 @@ import { Card, Empty, NumberInput, Toggle } from "../components/ui";
 import { Preview } from "../components/Preview";
 import { useStore } from "../store";
 import { triggerLabel } from "./Mapping";
+import { componentPath, descendants, indexRig } from "../../shared/rig";
 
 /**
  * Visual art-state board: every element → layer → its idle art and every state
@@ -27,13 +28,14 @@ export function StatesPage() {
   }, [renderer, pinned, preset]);
 
   if (!preset) return null;
+  const rig = indexRig(preset.components);
   const togglePin = (id: string) => setPinned((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const upd = (id: string, fn: (m: Mapping) => void) => editPreset((p) => { const m = p.mappings.find((x) => x.id === id); if (m) fn(m); });
 
-  const addState = (elementId: string, layerId: string, from?: Mapping) => {
+  const addState = (componentId: string, from?: Mapping) => {
     const m = from
       ? { ...structuredClone(from), id: uid(), name: `${from.name} (alt)` }
-      : defaultMapping({ name: "New pose", elementId, layerId, trigger: { type: "manual" }, behavior: "toggle", priority: 30 });
+      : defaultMapping({ name: "New pose", componentId, trigger: { type: "manual" }, behavior: "toggle", priority: 30 });
     editPreset((p) => { p.mappings.push(m); }, { immediate: true });
     setPinned(new Set([m.id]));
   };
@@ -59,33 +61,32 @@ export function StatesPage() {
         </div>
 
         <div className="col">
-          {preset.elements.length === 0 && <Card><Empty title="No elements yet">Add elements and layers in the Layout Editor first.</Empty></Card>}
-          {preset.elements.map((el) => (
-            <Card key={el.id} title={el.name} actions={
-              <button className={`icon-btn small ${el.visible ? "" : "on"}`} title={el.visible ? "Hide element" : "Show element"} onClick={() => action("toggleElement", el.id)}>{el.visible ? <Eye size={15} /> : <EyeOff size={15} />}</button>
+          {preset.components.length === 0 && <Card><Empty title="No components yet">Add components in the Rig Editor first.</Empty></Card>}
+          {(rig.children.get(null) ?? []).map((root) => (
+            <Card key={root.id} title={root.name} actions={
+              <button className={`icon-btn small ${root.visible ? "" : "on"}`} title={root.visible ? "Hide" : "Show"} onClick={() => action("toggleElement", root.id)}>{root.visible ? <Eye size={15} /> : <EyeOff size={15} />}</button>
             }>
-              {el.layers.length === 0 && <span className="hint">No layers.</span>}
-              {[...el.layers].reverse().map((ly) => {
-                const states = preset.mappings.filter((m) => m.elementId === el.id && m.layerId === ly.id);
+              {[root.id, ...descendants(rig, root.id)].map((id) => rig.byId.get(id)!).filter((c) => c.assetId || preset.mappings.some((m) => m.componentId === c.id) || !(rig.children.get(c.id)?.length)).map((ly) => {
+                const states = preset.mappings.filter((m) => m.componentId === ly.id);
                 return (
                   <div key={ly.id} className={`state-layer ${ly.visible ? "" : "hidden-layer"}`}>
                     <div className="state-layer-head">
-                      <button className="icon-btn small" title={ly.visible ? "Hide layer" : "Show layer"} onClick={() => action("toggleLayer", `${el.id}/${ly.id}`)}>{ly.visible ? <Eye size={14} /> : <EyeOff size={14} />}</button>
-                      <strong>{ly.name}</strong>
+                      <button className="icon-btn small" title={ly.visible ? "Hide part" : "Show part"} onClick={() => action("toggleElement", ly.id)}>{ly.visible ? <Eye size={14} /> : <EyeOff size={14} />}</button>
+                      <strong>{componentPath(rig, ly.id)}</strong>
                       <span className="hint">{states.length} state{states.length === 1 ? "" : "s"}</span>
-                      <button className="btn small ghost" onClick={() => addState(el.id, ly.id)}><Plus size={13} /> Pose</button>
+                      <button className="btn small ghost" onClick={() => addState(ly.id)}><Plus size={13} /> Pose</button>
                     </div>
                     <div className="state-row">
                       <div className="state-card idle">
                         <span className="state-label">Idle</span>
                         <AssetPicker value={ly.assetId} noneLabel="Empty"
-                          onChange={(id) => editPreset((p) => { p.elements.find((e) => e.id === el.id)!.layers.find((l) => l.id === ly.id)!.assetId = id; })} />
+                          onChange={(id) => editPreset((p) => { p.components.find((c) => c.id === ly.id)!.assetId = id; })} />
                       </div>
                       {states.map((m) => (
                         <StateCard key={m.id} m={m} preset={preset} pinned={pinned.has(m.id)}
                           onPin={() => togglePin(m.id)}
                           onUpd={(fn) => upd(m.id, fn)}
-                          onDup={() => addState(el.id, ly.id, m)}
+                          onDup={() => addState(ly.id, m)}
                           onEdit={() => { useStore.setState({ focusMapping: m.id }); setPage("mapping"); }}
                           onFire={() => action("trigger", m.id)} />
                       ))}

@@ -23,7 +23,7 @@ export function SettingsPage() {
 
   if (!settings || !preset) return null;
   const problems = preset.mappings.flatMap((m) => mappingProblems(m, preset, library).map((p) => `${m.name}: ${p}`));
-  const missingArt = preset.elements.flatMap((e) => e.layers.filter((l) => l.assetId && !library.assets.some((a) => a.id === l.assetId)).map((l) => `${e.name} › ${l.name}: idle art missing`));
+  const missingArt = preset.components.filter((c) => c.assetId && !library.assets.some((a) => a.id === c.assetId)).map((c) => `${c.name}: idle art missing`);
 
   return (
     <div>

@@ -2,6 +2,7 @@ import { Plus, Trash2, AlertTriangle, Info } from "lucide-react";
 import { uid } from "../../shared/schema";
 import { comboLabel } from "../../shared/keys";
 import type { Hotkey, Preset } from "../../shared/types";
+import { componentOptions } from "../../shared/rig";
 import { Card, KeyCapture, Toggle } from "../components/ui";
 import { useStore } from "../store";
 
@@ -18,8 +19,8 @@ export const ACTIONS: { value: string; label: string; arg?: "preset" | "artSet" 
   { value: "switchPreset", label: "Switch to preset…", arg: "preset" },
   { value: "nextArtSet", label: "Next theme" },
   { value: "switchArtSet", label: "Switch to theme…", arg: "artSet" },
-  { value: "toggleElement", label: "Toggle element…", arg: "element" },
-  { value: "toggleLayer", label: "Toggle layer…", arg: "layer" },
+  { value: "toggleElement", label: "Toggle component…", arg: "element" },
+  { value: "toggleLayer", label: "Toggle layer (legacy)…", arg: "layer" },
   { value: "trigger", label: "Trigger custom animation…", arg: "manual" },
   { value: "resetStates", label: "Reset visual states" },
   { value: "resetLayout", label: "Reset layout to home" },
@@ -31,8 +32,8 @@ function argOptions(kind: string | undefined, preset: Preset, presets: { id: str
   switch (kind) {
     case "preset": return presets.map((p) => ({ value: p.id, label: p.name }));
     case "artSet": return preset.artSets.map((a) => ({ value: a.id, label: a.name }));
-    case "element": return preset.elements.map((e) => ({ value: e.id, label: e.name }));
-    case "layer": return preset.elements.flatMap((e) => e.layers.map((l) => ({ value: `${e.id}/${l.id}`, label: `${e.name} › ${l.name}` })));
+    case "element": return componentOptions(preset.components);
+    case "layer": return componentOptions(preset.components); // legacy action, same targets
     case "manual": return preset.mappings.filter((m) => m.trigger.type === "manual" || m.behavior === "oneshot").map((m) => ({ value: m.id, label: m.name }));
     default: return [];
   }

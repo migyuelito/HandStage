@@ -74,34 +74,13 @@ pub fn perform(state: &Shared, action: &str, arg: Option<&str>) -> anyhow::Resul
                 p["activeArtSetId"] = Value::String(next);
             })?;
         }
-        "toggleElement" => {
+        // "toggleLayer" is the v1 name; its arg was "elementId/layerId", and v2
+        // component ids equal the old layer ids, so the last segment is the id.
+        "toggleElement" | "toggleComponent" | "toggleLayer" => {
             settings_changed = false;
-            let id = arg.ok_or_else(|| anyhow::anyhow!("No element chosen"))?.to_string();
-            edit_preset(state, |p| {
-                for el in p["elements"].as_array_mut().into_iter().flatten() {
-                    if el["id"] == id.as_str() {
-                        let v = el["visible"] != false;
-                        el["visible"] = Value::Bool(!v);
-                    }
-                }
-            })?;
-        }
-        "toggleLayer" => {
-            settings_changed = false;
-            let a = arg.ok_or_else(|| anyhow::anyhow!("No layer chosen"))?;
-            let (eid, lid) = a.split_once('/').ok_or_else(|| anyhow::anyhow!("Bad layer reference"))?;
-            edit_preset(state, |p| {
-                for el in p["elements"].as_array_mut().into_iter().flatten() {
-                    if el["id"] == eid {
-                        for l in el["layers"].as_array_mut().into_iter().flatten() {
-                            if l["id"] == lid {
-                                let v = l["visible"] != false;
-                                l["visible"] = Value::Bool(!v);
-                            }
-                        }
-                    }
-                }
-            })?;
+            let a = arg.ok_or_else(|| anyhow::anyhow!("No component chosen"))?;
+            let id = a.rsplit('/').next().unwrap_or(a).to_string();
+            edit_preset(state, |p| toggle_visible(p, &id))?;
         }
         "trigger" => {
             let id = arg.ok_or_else(|| anyhow::anyhow!("No animation chosen"))?;
@@ -114,18 +93,7 @@ pub fn perform(state: &Shared, action: &str, arg: Option<&str>) -> anyhow::Resul
         }
         "resetLayout" => {
             settings_changed = false;
-            edit_preset(state, |p| {
-                for el in p["elements"].as_array_mut().into_iter().flatten() {
-                    let home = el["home"].clone();
-                    if home.is_object() {
-                        for k in ["x", "y", "scale", "rotation"] {
-                            if home[k].is_number() {
-                                el[k] = home[k].clone();
-                            }
-                        }
-                    }
-                }
-            })?;
+            edit_preset(state, reset_to_home)?;
         }
         other => anyhow::bail!("Unknown action '{other}'"),
     }
@@ -141,6 +109,60 @@ fn flip(state: &Shared, f: impl FnOnce(&mut crate::state::Settings) -> &mut bool
     let mut s = state.settings.write();
     let b = f(&mut s);
     *b = !*b;
+}
+
+/// Flips `visible` on the component (v2) or element/layer (v1) with this id.
+fn toggle_visible(p: &mut Value, id: &str) {
+    let flip = |o: &mut Value| {
+        if o["id"] == id {
+            let v = o["visible"] != false;
+            o["visible"] = Value::Bool(!v);
+        }
+    };
+    p["components"].as_array_mut().into_iter().flatten().for_each(flip);
+    for el in p["elements"].as_array_mut().into_iter().flatten() {
+        flip(el);
+        el["layers"].as_array_mut().into_iter().flatten().for_each(flip);
+    }
+}
+
+/// Copies each component's (or v1 element's) saved home pose back onto it.
+fn reset_to_home(p: &mut Value) {
+    let restore = |o: &mut Value| {
+        let home = o["home"].clone();
+        for k in ["x", "y", "rotation", "scaleX", "scaleY", "scale"] {
+            if home[k].is_number() {
+                o[k] = home[k].clone();
+            }
+        }
+    };
+    p["components"].as_array_mut().into_iter().flatten().for_each(restore);
+    p["elements"].as_array_mut().into_iter().flatten().for_each(restore);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn toggles_components_and_legacy_layers() {
+        let mut v2 = json!({ "components": [{ "id": "hand", "visible": true }, { "id": "finger" }] });
+        toggle_visible(&mut v2, "finger");
+        assert_eq!(v2["components"][1]["visible"], false);
+        assert_eq!(v2["components"][0]["visible"], true);
+        let mut v1 = json!({ "elements": [{ "id": "el", "layers": [{ "id": "ly", "visible": true }] }] });
+        toggle_visible(&mut v1, "ly");
+        assert_eq!(v1["elements"][0]["layers"][0]["visible"], false);
+    }
+
+    #[test]
+    fn reset_restores_home_pose() {
+        let mut p = json!({ "components": [{ "id": "a", "x": 50, "scaleX": 3, "home": { "x": 10, "scaleX": 1 } }] });
+        reset_to_home(&mut p);
+        assert_eq!(p["components"][0]["x"], 10);
+        assert_eq!(p["components"][0]["scaleX"], 1);
+    }
 }
 
 fn edit_preset(state: &Shared, f: impl FnOnce(&mut Value)) -> anyhow::Result<()> {

@@ -42,10 +42,12 @@
 
 ## Visual state resolution (`src/shared/engine.ts`)
 
-For each layer:
+For each component:
 - **Replace** mappings that are active compete: highest priority wins, and ties go to the most recently activated. A finished hold with a release image shows during its release window.
 - **Overlay** mappings are drawn on top, all at once, sorted by priority, fading with their transition.
-- Nothing active → the layer's idle image.
+- Nothing active → the component's idle image.
+
+Since Phase 1 the rig is a component tree (schema v2): world transforms are computed in `src/shared/rig.ts` and every part is drawn flat under the stage. See HANDSTAGE_ARCHITECTURE.md for the full rig design.
 - The art set swap table is applied last.
 
 Behaviours: *hold* (with minimum display times for clicks and scroll), *oneshot* (fixed duration, or the animation length), *toggle*. Scroll ticks and manual triggers are impulses.
