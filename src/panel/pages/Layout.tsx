@@ -4,11 +4,11 @@ import {
   IndentIncrease, IndentDecrease, AlignCenterHorizontal, AlignCenterVertical, Link2, Link2Off, CornerDownRight,
 } from "lucide-react";
 import type { Renderer } from "../../shared/renderer";
-import { computeWorlds, indexRig, localFromWorld } from "../../shared/rig";
+import { computeWorlds, indexRig, localFromWorld, treeRows } from "../../shared/rig";
 import { anchorPoint } from "../../shared/hands";
 import { moveAnchorTo } from "../../shared/handOps";
 import {
-  addComponent, deleteSubtree, duplicateSubtree, groupComponent, indent, isLocked, moveAmongSiblings, outdent,
+  addComponent, deleteSubtree, duplicateSubtree, groupComponent, indent, isLocked, moveAmongSiblings, nudge, outdent,
   reparentKeepWorld, setAllLocked, ungroup,
 } from "../../shared/rigOps";
 import { uid } from "../../shared/schema";
@@ -96,13 +96,9 @@ export function LayoutEditor() {
       if (!p || isLocked(p, selId)) return;
       e.preventDefault();
       const step = e.shiftKey ? 10 : 1;
-      commit((d) => {
-        const c = d.components.find((x) => x.id === selId)!;
-        if (e.key === "ArrowLeft") c.x -= step;
-        if (e.key === "ArrowRight") c.x += step;
-        if (e.key === "ArrowUp") c.y -= step;
-        if (e.key === "ArrowDown") c.y += step;
-      });
+      // on screen, like dragging: under a rotated or mirrored parent the part still moves the way the arrow points
+      const [dx, dy] = e.key === "ArrowLeft" ? [-step, 0] : e.key === "ArrowRight" ? [step, 0] : e.key === "ArrowUp" ? [0, -step] : e.key === "ArrowDown" ? [0, step] : [0, 0];
+      commit((d) => { nudge(d, selId, dx, dy); });
     };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
@@ -113,6 +109,9 @@ export function LayoutEditor() {
   const k = size.w && size.h ? Math.min(size.w / cw, size.h / ch) : 1;
   const ox = (size.w - cw * k) / 2, oy = (size.h - ch * k) / 2;
   const sel = preset.components.find((c) => c.id === selId) ?? null;
+  // siblings drawn in front of / behind the selection (= shown above / below it in the tree)
+  const sibs = sel ? idx.children.get(sel.parentId && idx.byId.has(sel.parentId) ? sel.parentId : null) ?? [] : [];
+  const sibAfter = sel ? sibs[sibs.indexOf(sel) + 1] : undefined, sibBefore = sel ? sibs[sibs.indexOf(sel) - 1] : undefined;
   const snapV = (v: number) => (snap && grid > 1 ? Math.round(v / grid) * grid : Math.round(v * 10) / 10);
   const upd = (id: string, fn: (c: Component) => void) => editPreset((p) => { const c = p.components.find((x) => x.id === id); if (c) fn(c); });
   const commitC = (id: string, fn: (c: Component) => void) => commit((p) => { const c = p.components.find((x) => x.id === id); if (c) fn(c); });
@@ -223,7 +222,7 @@ export function LayoutEditor() {
             onDragOver={(e) => { e.preventDefault(); setDragOver("__root"); }}
             onDragLeave={() => setDragOver(null)}
             onDrop={(e) => { e.preventDefault(); setDragOver(null); const id = e.dataTransfer.getData("text/hs-comp"); if (id) commit((p) => { reparentKeepWorld(p, id, null); }); }}>
-            {idx.order.map((c) => {
+            {treeRows(idx).map((c) => {
               const depth = idx.depth.get(c.id) ?? 0;
               const locked = isLocked(preset, c.id);
               return (
@@ -251,10 +250,10 @@ export function LayoutEditor() {
           {sel && (
             <div className="tree-tools">
               <button className="icon-btn small" title="Add child part" onClick={() => addNew(sel.id)}><Plus size={15} /></button>
-              <button className="icon-btn small" title="Move up (draw on top)" onClick={() => commit((p) => { moveAmongSiblings(p, sel.id, 1); })}><ArrowUp size={15} /></button>
-              <button className="icon-btn small" title="Move down (draw behind)" onClick={() => commit((p) => { moveAmongSiblings(p, sel.id, -1); })}><ArrowDown size={15} /></button>
-              <button className="icon-btn small" title="Attach to the part above" onClick={() => commit((p) => { indent(p, sel.id); })}><IndentIncrease size={15} /></button>
-              <button className="icon-btn small" title="Detach one level up" onClick={() => commit((p) => { outdent(p, sel.id); })}><IndentDecrease size={15} /></button>
+              <button className="icon-btn small" title="Move up (draw on top)" disabled={!sibAfter} onClick={() => commit((p) => { moveAmongSiblings(p, sel.id, 1); })}><ArrowUp size={15} /></button>
+              <button className="icon-btn small" title="Move down (draw behind)" disabled={!sibBefore} onClick={() => commit((p) => { moveAmongSiblings(p, sel.id, -1); })}><ArrowDown size={15} /></button>
+              <button className="icon-btn small" title="Attach to the part above" disabled={!sibAfter} onClick={() => commit((p) => { indent(p, sel.id); })}><IndentIncrease size={15} /></button>
+              <button className="icon-btn small" title="Detach one level up (it lands just above its old parent)" disabled={!sel.parentId} onClick={() => commit((p) => { outdent(p, sel.id); })}><IndentDecrease size={15} /></button>
               <button className="icon-btn small" title="Wrap in a group" onClick={() => { let g = ""; commit((p) => { g = groupComponent(p, sel.id) ?? ""; }); if (g) setSelId(g); }}><Group size={15} /></button>
               <button className="icon-btn small" title="Ungroup (keep children, remove this part)" disabled={!idx.children.get(sel.id)?.length} onClick={() => { commit((p) => { ungroup(p, sel.id); }); setSelId(null); }}><Ungroup size={15} /></button>
               <button className="icon-btn small" title="Duplicate with all children" onClick={() => { let n = ""; commit((p) => { n = duplicateSubtree(p, sel.id) ?? ""; }); if (n) setSelId(n); }}><Copy size={15} /></button>
@@ -383,7 +382,7 @@ function Properties({ c, preset, commitC, upd, center }: {
 
       <h4 className="mt">Transform</h4>
       <div className="grid3">
-        <Field label="X"><NumberInput value={c.x} onChange={(v) => set((x) => { x.x = v; })} /></Field>
+        <Field label="X" hint={parent ? "in the parent's space" : undefined}><NumberInput value={c.x} onChange={(v) => set((x) => { x.x = v; })} /></Field>
         <Field label="Y"><NumberInput value={c.y} onChange={(v) => set((x) => { x.y = v; })} /></Field>
         <Field label="Rotation"><NumberInput value={c.rotation} suffix="°" onChange={(v) => set((x) => { x.rotation = v; })} /></Field>
       </div>

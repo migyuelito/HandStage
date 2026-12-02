@@ -74,6 +74,26 @@ export function repairParents(components: Component[]): Component[] {
   return components;
 }
 
+/**
+ * Rows of the editor's component tree: parents before their children, and
+ * siblings FRONT-MOST FIRST like a layer panel, so "up" in the list means
+ * "drawn on top". (`idx.order` is the opposite: back to front, for drawing.)
+ */
+export function treeRows(idx: RigIndex): Component[] {
+  const out: Component[] = [];
+  const seen = new Set<string>();
+  const walk = (parent: string | null) => {
+    for (const c of [...(idx.children.get(parent) ?? [])].reverse()) {
+      if (seen.has(c.id)) continue;
+      seen.add(c.id);
+      out.push(c);
+      walk(c.id);
+    }
+  };
+  walk(null);
+  return out;
+}
+
 export function descendants(idx: RigIndex, id: string): string[] {
   const out: string[] = [];
   const walk = (pid: string) => (idx.children.get(pid) ?? []).forEach((c) => { out.push(c.id); walk(c.id); });

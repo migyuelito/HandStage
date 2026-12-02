@@ -167,6 +167,16 @@ Full run of all suites; e2e smoke; OBS check (real OBS if installed, otherwise C
 | Keyboard / mouse regression on the new build | mapped Left Shift → `k ShiftLeft 1/0`; unmapped F15 → anonymous `a`; mouse click → `m left` |
 | Not verified | any **physical** tablet or pen; tablet express keys over HID (synthetic pens have none); Settings → Diagnostics pen device list in the real app window (the browser dev mock has no pen fields) |
 
+## R4 results: directional controls (2026-12-01)
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | **146/146 pass** (+5 in `rigOps.test.ts`: tree lists front-most first with parents above children; ↑ moves the row up and draws on top, ↓ the opposite; attach indents in place under the row above and keeps the world pose; detach lands right above the old parent and keeps drawing over it; arrow nudges move exactly (dx, dy) on screen under parents turned 180°, mirrored, rotated+scaled, and rotated+mirrored+scaled). Updated: the old indent/outdent test for the new "part above" rule |
+| `tsc --noEmit` | pass |
+| Rig Editor (browser, panel in local mode with a copy of your preset; nothing saved) | tree order Effects › Sparkle, Left paw, Mouse + right paw › Right paw, Mouse, Keyboard (front to back); on the bottom row ↑ is enabled and ↓ / Detach disabled; ↑ then ↓ moved Keyboard one row up and back; Attach on Left paw put it under Effects in the same row; Detach put it back just above Effects; with "Mouse + right paw" turned 180°, → moved Mouse right on screen (local X −1) and Shift+↑ moved it up 10 px (local Y +10); no console errors |
+| Data safety | only a copy of your preset was read; your data folder is byte-for-byte unchanged |
+| Not verified | the left/right reversal from the original report (no screenshots; attach/detach were correct in code) |
+
 ## R3 results: orientation and transforms (2026-12-01)
 
 | Check | Result |

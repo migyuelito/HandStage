@@ -105,16 +105,29 @@ export function moveAmongSiblings(p: Preset, id: string, dir: 1 | -1): boolean {
   return true;
 }
 
-/** Makes the component a child of its previous sibling. */
+/**
+ * "Attach to the part above": makes the component a child of the sibling shown
+ * just above it in the tree (the one drawn just in front of it, see treeRows).
+ * It becomes that part's back-most child, so its row stays where it was.
+ */
 export function indent(p: Preset, id: string): boolean {
   const c = find(p, id);
   if (!c) return false;
   const sib = siblings(p, c);
-  const prev = sib[sib.indexOf(c) - 1];
-  return prev ? reparentKeepWorld(p, id, prev.id) : false;
+  const above = sib[sib.indexOf(c) + 1];
+  if (!above || !reparentKeepWorld(p, id, above.id)) return false;
+  const first = p.components.find((x) => x.parentId === above.id && x.id !== id);
+  if (first) {
+    p.components.splice(p.components.indexOf(c), 1);
+    p.components.splice(p.components.indexOf(first), 0, c);
+  }
+  return true;
 }
 
-/** Makes the component a sibling of its parent, placed right after it. */
+/**
+ * Makes the component a sibling of its parent, drawn right in front of it
+ * (so it keeps drawing over its old parent; in the tree it shows just above it).
+ */
 export function outdent(p: Preset, id: string): boolean {
   const c = find(p, id);
   const parent = c?.parentId ? find(p, c.parentId) : undefined;
@@ -122,6 +135,23 @@ export function outdent(p: Preset, id: string): boolean {
   reparentKeepWorld(p, id, parent.parentId);
   p.components.splice(p.components.indexOf(c), 1);
   p.components.splice(p.components.indexOf(parent) + 1, 0, c);
+  return true;
+}
+
+/**
+ * Moves a part by (dx, dy) canvas pixels ON SCREEN, whatever its parent's
+ * rotation, scale or mirroring (arrow-key nudge, like dragging on the canvas).
+ */
+export function nudge(p: Preset, id: string, dx: number, dy: number): boolean {
+  const idx = indexRig(p.components);
+  const c = idx.byId.get(id);
+  if (!c) return false;
+  const worlds = computeWorlds(idx);
+  const w = worlds.get(id)!;
+  const parent = c.parentId ? idx.byId.get(c.parentId) : undefined;
+  const l = localFromWorld(c, parent, parent ? worlds.get(parent.id) : undefined, { ...w, x: w.x + dx, y: w.y + dy });
+  c.x = Math.round(l.x * 100) / 100;
+  c.y = Math.round(l.y * 100) / 100;
   return true;
 }
 

@@ -96,7 +96,8 @@ Four issues found while testing 1.0. Done in small phases, each tested and appro
 **R3 · Orientation and transforms ✅** (2026-12-01). Image-only rotation/flip per part (D-020); routed hands keep their Rig Editor rotation (R2) and stay at rest in the Rig Editor preview; default view **across the desk** chosen by the user (D-021) for the sample, the keyboard/mouse/tablet builders and the hand template (Right/Left, left = mirrored right), with an over-the-shoulder option.
 *Acceptance:* image turns never move children or anchors; editor boxes match turned art; routed hands hold still in the editor; the sample's keyboard, mouse, follow and reach movements agree with arms coming in from the top; transforms match matrix composition.
 
-**R4 · Directional controls ⬜.** Tree lists front-most first so ↑ moves up and draws on top; arrow nudges move in screen space under any parent.
+**R4 · Directional controls ✅** (2026-12-01). The tree lists siblings front-most first so ↑ moves up and draws on top (D-022); attach / detach follow the rows you see; arrow nudges move in screen space under any parent.
+*Acceptance:* ↑/↓ move the row and the draw order the same way; attach indents in place; detach lands above the old parent and keeps drawing over it; nudges move exactly the arrow's direction under rotated, mirrored and scaled parents.
 
 **R5 · Multiple device bindings ⬜.** `bind` → list of bindings (full mapping triggers, behaviour, art/move/pose/clip, priority, transition, easing, on/off), each a generated mapping; migration of single bindings; compact list UI with conflict hints.
 

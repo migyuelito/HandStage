@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { computeWorlds, indexRig } from "./rig";
-import { addComponent, deleteSubtree, duplicateSubtree, groupComponent, indent, isLocked, moveAmongSiblings, outdent, reparentKeepWorld, setAllLocked, ungroup } from "./rigOps";
+import { computeWorlds, indexRig, treeRows } from "./rig";
+import { addComponent, deleteSubtree, duplicateSubtree, groupComponent, indent, isLocked, moveAmongSiblings, nudge, outdent, reparentKeepWorld, setAllLocked, ungroup } from "./rigOps";
 import { defaultMapping, normalizePreset } from "./schema";
 
 function rig() {
@@ -71,10 +71,68 @@ describe("rig editing operations", () => {
     expect(order()).toEqual(["hand", "finger", "nail", "sleeve", "mouse"]);
     moveAmongSiblings(p, "sleeve", -1);
     expect(order()).toEqual(["hand", "sleeve", "finger", "nail", "mouse"]);
-    indent(p, "finger"); // previous sibling is sleeve
-    expect(p.components.find((c) => c.id === "finger")!.parentId).toBe("sleeve");
-    outdent(p, "finger");
-    expect(p.components.find((c) => c.id === "finger")!.parentId).toBe("hand");
+    indent(p, "sleeve"); // the sibling shown above it (drawn in front) is finger
+    expect(p.components.find((c) => c.id === "sleeve")!.parentId).toBe("finger");
+    outdent(p, "sleeve");
+    expect(p.components.find((c) => c.id === "sleeve")!.parentId).toBe("hand");
+  });
+
+  describe("tree directions match what you see", () => {
+    const rows = (p: ReturnType<typeof rig>) => treeRows(indexRig(p.components)).map((c) => c.id);
+    const drawn = (p: ReturnType<typeof rig>) => indexRig(p.components).order.map((c) => c.id);
+
+    it("lists front-most parts first, parents before children", () => {
+      const p = rig();
+      addComponent(p, { id: "sleeve", parentId: "hand" });
+      expect(drawn(p)).toEqual(["hand", "finger", "nail", "sleeve", "mouse"]); // back to front
+      expect(rows(p)).toEqual(["mouse", "hand", "sleeve", "finger", "nail"]); // the tree: top = on top
+    });
+
+    it("↑ moves the row up AND draws it on top; ↓ the opposite", () => {
+      const p = rig();
+      addComponent(p, { id: "sleeve", parentId: "hand" });
+      expect(rows(p).indexOf("finger")).toBeGreaterThan(rows(p).indexOf("sleeve"));
+      moveAmongSiblings(p, "finger", 1); // ↑
+      expect(rows(p).indexOf("finger")).toBeLessThan(rows(p).indexOf("sleeve"));
+      expect(drawn(p).indexOf("finger")).toBeGreaterThan(drawn(p).indexOf("sleeve"));
+      moveAmongSiblings(p, "finger", -1); // ↓
+      expect(rows(p).indexOf("finger")).toBeGreaterThan(rows(p).indexOf("sleeve"));
+    });
+
+    it("attach to the part above: indents in place under the row above", () => {
+      const p = rig();
+      addComponent(p, { id: "sleeve", parentId: "hand" });
+      addComponent(p, { id: "cuff", parentId: "sleeve" });
+      // rows: mouse, hand, sleeve, cuff, finger, nail → finger attaches to sleeve (the sibling above it)
+      const before = rows(p).indexOf("finger");
+      const w = world(p, "finger");
+      expect(indent(p, "finger")).toBe(true);
+      expect(p.components.find((c) => c.id === "finger")!.parentId).toBe("sleeve");
+      expect(rows(p).indexOf("finger")).toBe(before); // same row, one level deeper
+      sameWorld(world(p, "finger"), w);
+      expect(indent(p, "mouse")).toBe(false); // nothing above it
+    });
+
+    it("detach one level up: lands just above its old parent and keeps drawing over it", () => {
+      const p = rig();
+      outdent(p, "finger");
+      expect(p.components.find((c) => c.id === "finger")!.parentId).toBeNull();
+      expect(rows(p)).toEqual(["mouse", "finger", "nail", "hand"]); // finger (with its nail) right above hand
+      expect(drawn(p).indexOf("finger")).toBeGreaterThan(drawn(p).indexOf("hand"));
+    });
+
+    it("arrow nudges move the part on screen under rotated, scaled and mirrored parents", () => {
+      for (const parent of [{ rotation: 180 }, { scaleX: -1 }, { rotation: 37, scaleX: 2, scaleY: 2 }, { rotation: -90, scaleX: -0.5, scaleY: 0.5 }]) {
+        const p = normalizePreset({ id: "p", name: "t", components: [{ id: "arm", x: 300, y: 200, ...parent }, { id: "paw", parentId: "arm", x: 40, y: 10 }] });
+        for (const [dx, dy] of [[-1, 0], [10, 0], [0, -1], [0, 10]]) {
+          const w0 = world(p, "paw");
+          expect(nudge(p, "paw", dx, dy)).toBe(true);
+          const w1 = world(p, "paw");
+          expect(w1.x - w0.x).toBeCloseTo(dx, 1);
+          expect(w1.y - w0.y).toBeCloseTo(dy, 1);
+        }
+      }
+    });
   });
 
   it("locks inherit down the tree and can lock the whole rig", () => {

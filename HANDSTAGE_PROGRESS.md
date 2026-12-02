@@ -1,11 +1,23 @@
 # HandStage — Progress
 
-Last updated: 2026-12-01 · **Refinement round, R3 (Orientation and transforms): complete, awaiting review.** R2 approved and committed (`1470e9c`).
+Last updated: 2026-12-01 · **Refinement round, R4 (Directional controls): complete, awaiting review.** R3 approved and committed (`159f798`).
 
 ## Refinement round (feedback on 1.0)
 R1 investigation → R2 anchors → R3 orientation and transforms → R4 directional controls → R5 multiple device bindings → R6 integration testing. Root causes and the plan are in `HANDSTAGE_ROADMAP.md` → "Refinement round".
 
-### R3 — Orientation and transforms ✅
+### R4 — Directional controls ✅
+| Item | Where | Verified by |
+|---|---|---|
+| Cause of "↑ moves down": the tree listed parts in drawing order (back-most first) while ↑ means "draw on top". The tree now lists siblings **front-most first** like a layer panel (parents still above their children); ↑ moves the row up *and* draws it on top, ↓ the opposite. No data change: only the list order | `rig.ts` (`treeRows`), `Layout.tsx` | unit test + browser |
+| **Attach to the part above** now uses the part shown above (the sibling drawn just in front) and keeps the row in place (it becomes that part's back-most child); **Detach** lands just above its old parent and keeps drawing over it | `rigOps.indent` / `outdent` | unit tests + browser |
+| Tree buttons are disabled when there is nothing to move to (top / bottom row, no part above, top level) | `Layout.tsx` | browser |
+| Cause of reversed arrow keys: nudges changed the parent-space X/Y, so under a rotated or mirrored parent they went the wrong way. **Arrow keys now move the part on screen** (like dragging), under any parent | `rigOps.nudge`, `Layout.tsx` | unit test (rotated, mirrored, scaled parents) + browser |
+| X / Y fields of a child part say "in the parent's space" | `Layout.tsx` | browser |
+| Checked other directional controls: Art Library frame arrows (◀ earlier, ▶ later) match their strip; anchor pins (R2) and canvas dragging were already screen-space | — | code review |
+
+**R4 notes:** the ←/→ tree buttons (attach / detach) were not reversed in code, and the screenshots never arrived, so if you saw a left/right reversal somewhere else, tell me where. Draw order of existing rigs is unchanged; only the list is shown the other way up.
+
+### R3 — Orientation and transforms ✅ (approved, `159f798`)
 | Item | Where | Verified by |
 |---|---|---|
 | Image-only orientation per part: **Image rotation** and **flip left↔right / upside down**, around the image's own centre. Children, attachment points, anchors, routing and motion ignore it; it applies to every image the part shows (pressed art, glows, art-set swaps); labels turn with it but are never mirrored (D-020) | `types.ts`, `schema.ts`, `rig.ts` (`cssTransform`, `artScreenRotation`), `renderer.ts`, Rig Editor → Properties | unit tests + browser |
@@ -198,7 +210,7 @@ Rig export extras (P7).
 None found. All 30 pre-existing tests pass unchanged in meaning (engine tests were ported to component ids). The renderer comparison against the previous commit matched to the pixel, and hotkeys, overlay connection and live config work end to end.
 
 ## Testing status
-141 TypeScript tests (engine 19, rig 15, rig operations 7, views 7, poses 9, hands 19, devices 12, clips 14, rig health 4, pen 10, anchors 16, orientation 9) · 26 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
+146 TypeScript tests (engine 19, rig 15, rig operations 12, views 7, poses 9, hands 19, devices 12, clips 14, rig health 4, pen 10, anchors 16, orientation 9) · 26 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
 
 ## Known limitations (new this phase)
 Transforms compose without shear; attachment points carry position only (no rotation); art-less groups show their canvas box only when selected. Full list in docs/LIMITATIONS.md.

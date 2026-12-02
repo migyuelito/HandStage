@@ -32,7 +32,8 @@ HandStage never requires a particular art style or a fixed number of images. One
 
 1. **Art Library**: drag your files in. Give them names and categories (categories are just labels and are optional).
 2. **Rig Editor → Add** a component for each thing on screen (Left hand, Mouse…), then **add child parts** as deep as your art needs: *Hand → Palm → Index finger → Tip*, *Mouse → Body, Left button, Wheel*. Give each part its **artwork** (or none, for a pure group).
-   - Drag on the canvas to move, use the corner handle to scale and the top handle to rotate. Drag a part in the tree onto another part to attach it; it keeps its place on screen.
+   - Drag on the canvas to move, use the corner handle to scale and the top handle to rotate. **Arrow keys** nudge the selected part on screen (Shift = 10 px), whichever way its parent is turned. Drag a part in the tree onto another part to attach it; it keeps its place on screen.
+   - The tree works like a layer panel: parts **higher in the list are drawn on top** (children always draw over their parent). ↑ / ↓ move a part up or down, **Attach to the part above** puts it inside the part shown above it, **Detach** moves it out one level (just above its old parent).
    - **Follow parent** toggles choose whether a part inherits its parent's position, rotation, scale and opacity independently (e.g. a sleeve that moves with the hand but never rotates).
    - **Attachment points** are named spots on a part (a knuckle, a wrist); children can **Attach to** them.
    - **Pivot X/Y** sets what a part rotates around. **Lock** parts (or the whole rig) to avoid accidental edits. Ctrl+Z / Ctrl+Y undo and redo.

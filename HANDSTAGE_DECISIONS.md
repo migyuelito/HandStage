@@ -51,6 +51,12 @@ Format: **Decision** · Reasoning · Alternatives · Consequences. Status: *Prop
 - **Alternatives:** implement routing as high-priority mappings with offsets (no memory of where the hand is, no interruption handling).
 - **Consequences:** `Engine` gains a `hands` module and `busy()` accounts for tweens. Every reset path calls `hands.recover()`.
 
+### D-022 · The component tree lists front-most parts first; arrow keys move parts on screen · *Accepted, implemented (R4)*
+- **Why:** the tree showed siblings in drawing order (back-most first), so "Move up (draw on top)" moved the row down. Arrow nudges changed the parent-space X/Y, so under a rotated or mirrored parent they went the wrong way, unlike canvas dragging.
+- **How:** `treeRows` walks the tree with siblings reversed (display only; `Preset.components` order is still draw order, nothing migrates). `indent` attaches to the sibling shown above (the next one in draw order) as its back-most child so the row stays put; `outdent` keeps placing the part right in front of its old parent (it keeps drawing over it, so it shows just above it). `nudge` converts a screen delta with `localFromWorld`, like dragging.
+- **Alternatives:** keep the list in draw order and swap what ↑/↓ do (↑ would then mean "draw behind", the opposite of every art app).
+- **Consequences:** numeric X/Y stay in the parent's space (labelled so); anchor X/Y stay in their target's space (R2).
+
 ### D-020 · Image orientation is separate from the rig transform · *Accepted, implemented (R3)*
 - **Why:** a part's rotation did two jobs: how its art faces and how the rig is posed. Turning a part to fix its art also turned its children, attachment points and movement directions.
 - **How:** `Component.artRotation`, `artFlipX`, `artFlipY` are applied last in `cssTransform`, around the image's own centre (`translate(-pivot) rotate scale(±1) translate(-50%)`). Nothing in `worldOf`, anchors, attachment points or mappings reads them. Labels turn with the art (`artScreenRotation`, which reverses under a mirrored world) but are never flipped, so text stays readable.
