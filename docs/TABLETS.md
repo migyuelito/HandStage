@@ -39,7 +39,7 @@ All of these work as **mapping triggers** (images, poses, animations, hold/one-s
    - a **Stylus** part that follows the pen, with a pen, a nib that lights while drawing, and a barrel button.
 2. Attach your drawing hand (or its art) to the **Stylus** part, so the hand moves with the pen.
 3. For a hand made with the **Hand template**, **Poses → Pen grip** adds two poses with their mappings: *pen grip* (while the pen is near) and *pen pressing* (while touching).
-4. **Hands & Zones:** give the hand a tablet anchor and a rule "The pen is near the drawing tablet". The hand then travels to the tablet when you pick up the pen and back to the mouse or keyboard afterwards.
+4. **Hands & Zones:** give the hand an anchor attached to the tablet (or its Drawing area) and a rule "The pen is near the drawing tablet". The hand then travels to the tablet when you pick up the pen and back to the mouse or keyboard afterwards.
 5. **Drawing animations:** map *Pen → Touching* to an animation (e.g. a looping scribble wiggle on the hand), or use pressure tiers for heavier strokes.
 6. Test without a tablet in **Live Preview → Simulated pen**: hover to bring the pen near, press to draw, and hold the buttons. A real pen used on that pad sends its own pressure and tilt.
 

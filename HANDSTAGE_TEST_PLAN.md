@@ -167,6 +167,18 @@ Full run of all suites; e2e smoke; OBS check (real OBS if installed, otherwise C
 | Keyboard / mouse regression on the new build | mapped Left Shift → `k ShiftLeft 1/0`; unmapped F15 → anonymous `a`; mouse click → `m left` |
 | Not verified | any **physical** tablet or pen; tablet express keys over HID (synthetic pens have none); Settings → Diagnostics pen device list in the real app window (the browser dev mock has no pen fields) |
 
+## R2 results: anchor system (2026-12-01)
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | **132/132 pass** (+16 in `anchors.test.ts`: old anchors keep their exact pose for a top-level hand with its own rotation/scale, a hand on an attachment point of a rotated mirrored parent, a hand that doesn't inherit position, and the Sample Paws "hand part switched" case; home follows the Rig Editor and rotation/scale are relative; anchors follow a moved/rotated/scaled part; attachment point as base; art swap and canvas resize change nothing; switching the hand part keeps part/canvas anchors; pin drag lands exactly under rotated/mirrored/scaled targets; choosing a part / reset to automatic; deleted target falls back and is repaired; editing the current anchor moves the hand at once; keyboard setup finds the keyboard group, sits over the zone's keys on a key-by-key keyboard, falls back beside the hand) |
+| `tsc --noEmit` | pass |
+| Real preset (dev build, browser panel + overlay page) | your Sample Paws preset loads as schema v3 with its anchors unchanged (attached to "Mouse + right paw" at 300/250 and 0/210); overlay engine gets the same anchors; no console errors |
+| Hands page (browser) | "Attached to" lists parts (the hand's own part and its children excluded); choosing Keyboard put the anchor at 0/0 on it; Preview moved the test preview's part to the keyboard centre (canvas 390, 420) |
+| Rig Editor pins (browser) | pins drawn for both anchors; dragging the Keyboard pin stored −180/60 relative to the keyboard and the routed part followed; changing the keyboard's X by +60 moved the anchor and the routed part by exactly 60 |
+| Data safety | user data backed up first; files compared byte for byte afterwards (the dev run's auto-backup rotation was undone) |
+| Not verified | the real app window (Tauri webview) UI; OBS itself (the overlay page was checked in the browser) |
+
 ## Acceptance criteria per phase
 
 Defined in `HANDSTAGE_ROADMAP.md`; a phase is done only when its listed tests exist and pass, and the previous suites stay green.

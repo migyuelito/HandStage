@@ -129,7 +129,7 @@ describe("mouse generator", () => {
     const p = blank();
     const g = generateMouse(p);
     p.components.push(defaultComponent({ id: "paw", x: 1280, y: 540 }));
-    p.hands = [{ id: "rh", name: "R", componentId: "paw", anchors: [{ id: "m", name: "m", x: 1280, y: 540, rotation: 0, scaleX: 1, scaleY: 1 }, { id: "k", name: "k", x: 600, y: 400, rotation: 0, scaleX: 1, scaleY: 1 }], homeAnchorId: "m", rules: [], returnAfterMs: 0, returnDurationMs: 0, tieBreak: "latest" }];
+    p.hands = [{ id: "rh", name: "R", componentId: "paw", anchors: [{ id: "m", name: "m", on: "canvas", partId: null, pointId: null, x: 1280, y: 540, rotation: 0, scaleX: 1, scaleY: 1 }, { id: "k", name: "k", on: "canvas", partId: null, pointId: null, x: 600, y: 400, rotation: 0, scaleX: 1, scaleY: 1 }], homeAnchorId: "m", rules: [], returnAfterMs: 0, returnDurationMs: 0, tieBreak: "latest" }];
     const e = new Engine();
     e.setPreset(p, LIB, 0);
     e.handle({ type: "hand", hand: "rh", anchor: "k" }, 0);

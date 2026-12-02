@@ -21,6 +21,8 @@ export function rigProblems(p: Preset, lib: Library): string[] {
   }
   for (const h of p.hands) {
     if (!comps.has(h.componentId)) out.push(`Hand “${h.name}”: its part no longer exists`);
+    for (const a of h.anchors) if (a.pointId && !p.components.find((c) => c.id === a.partId)?.attachPoints.some((x) => x.id === a.pointId) && comps.has(a.partId ?? "")) out.push(`Hand “${h.name}”, anchor “${a.name}”: its attachment point no longer exists`);
+    for (const a of h.anchors) if (a.on === "part" && !comps.has(a.partId ?? "")) out.push(`Hand “${h.name}”, anchor “${a.name}”: the part it is attached to no longer exists`);
     for (const r of h.rules) {
       if (!h.anchors.some((a) => a.id === r.anchorId)) out.push(`Hand “${h.name}”, rule “${r.name}”: anchor missing`);
       if (r.when.type === "zone" && !groups.has(r.when.groupId)) out.push(`Hand “${h.name}”, rule “${r.name}”: zone missing`);
@@ -51,6 +53,9 @@ export function repairRig(p: Preset): number {
   p.hands = p.hands.filter((h) => comps.has(h.componentId));
   fixed += hands - p.hands.length;
   for (const h of p.hands) {
+    // an anchor on a deleted part goes back to the hand's own position (where it already falls back to)
+    for (const a of h.anchors) if (a.on === "part" && !comps.has(a.partId ?? "")) { Object.assign(a, { on: "rest", partId: null, pointId: null, x: 0, y: 0 }); fixed++; }
+    for (const a of h.anchors) if (a.pointId && !p.components.find((c) => c.id === a.partId)?.attachPoints.some((x) => x.id === a.pointId)) { a.pointId = null; fixed++; }
     const n = h.rules.length;
     h.rules = h.rules.filter((r) => h.anchors.some((a) => a.id === r.anchorId) && (r.when.type !== "zone" || groups.has(r.when.groupId)));
     fixed += n - h.rules.length;

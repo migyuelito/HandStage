@@ -67,6 +67,8 @@ Hotkey, tray and panel actions. `toggleElement`, `toggleLayer` and `resetLayout`
 
 > **Status (Phase 8):** the input abstraction (§2.8) is implemented for pens: `RawEvent::Pen` from a Raw Input digitizer thread (`input/pen.rs`), the `t:"x"` channel, engine pen state, `pen`/`penButton` triggers and bindings, `pen` routing rule, pen follow, tablet generator and pen grip poses. See `docs/TABLETS.md`.
 >
+> **Status (R2):** anchors (§2.4) are placed relative to the hand's own position, a part / attachment point, or the canvas, and resolved against the rig at rest (`anchorPoint` / `anchorPoses` in `hands.ts`, D-019). Schema v3 migrates old anchors losslessly. The Rig Editor shows draggable anchor pins.
+>
 > **Status (Phase 7):** streaming polish: `Settings.streamSafe` panel lock (D-012), tray view/stream-safe items, overlay resets held state on disconnect, renderer clears motion on rig change and skips drawing while hidden, `src/shared/rigHealth.ts` (dangling-reference report + repair). Verified in real OBS 33.0.3.
 >
 > **Status (Phase 6):** clips (§2.6) are implemented: `src/shared/clips.ts` (sampling, editing, pose baking), engine playback with fades and add/override blending, renderer integration (motion, opacity, image keys), `hand` trigger, Animation Editor page.
@@ -94,7 +96,7 @@ input events ──▶ │ InputState ──▶ Rules/Mappings ──▶ Hand st
                                                                                flat DOM
 ```
 
-### 2.1 Rig data model (schemaVersion 2)
+### 2.1 Rig data model (schemaVersion 2; v3 since R2 changes anchors only, D-019)
 ```
 Preset
  ├ views[]                      ← NEW: independent rigs (top-down, front, custom)
@@ -141,7 +143,7 @@ Schema v1 → v2 migration (lossless, automatic): each Element → `group` compo
 - **Index** mappings by target component at config time, so per-frame cost is O(active contributions), not O(components × mappings).
 
 ### 2.4 Hands, anchors, zones, routing
-- **Anchor**: named transform in a view (e.g. "On mouse", "Keyboard right", "Keyboard left").
+- **Anchor**: named place a hand rests (e.g. "On mouse", "Keyboard right"), attached to a target: `rest` (the hand part's own Rig Editor position), `part` (a part or one of its attachment points, offsets in that part's space) or `canvas`. Rotation/scale are relative to the hand part's Rig Editor pose. Resolved to the hand's parent space against rest worlds on every config change (D-019).
 - **Hand**: `{ id, componentId (hand root), homeAnchor, rules[], idleReturn }`.
 - **Routing rule**: `when <zone/group active | mouse activity | custom> → go to <anchor>`, with `delayMs`, `durationMs`, easing, priority, `returnAfterMs`, `returnTo`, `manualOverride`.
 - **Keyboard zones** = key groups with optional `{ color, handId }` (D-006); edited visually on a keyboard canvas.

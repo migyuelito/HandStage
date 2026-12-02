@@ -229,20 +229,19 @@ describe("hand routing inside the engine", () => {
 });
 
 describe("hand & zone editing helpers", () => {
-  it("add hand → capture/apply anchors → mouse↔keyboard setup works end to end", async () => {
-    const { addHand, applyAnchor, captureAnchor, deleteAnchor, setupMouseKeyboard } = await import("./handOps");
+  it("add hand → mouse↔keyboard setup → set from layout works end to end", async () => {
+    const { addHand, captureAnchor, deleteAnchor, setupMouseKeyboard } = await import("./handOps");
     const p = normalizePreset({ id: "p", name: "t", components: [{ id: "paw", x: 800, y: 380 }, { id: "mouse", x: 800, y: 380 }] });
     const h = addHand(p, "paw", "Right hand");
-    expect(h.anchors[0]).toMatchObject({ name: "Home", x: 800, y: 380 });
+    expect(h.anchors[0]).toMatchObject({ name: "Home", on: "rest", x: 0, y: 0 });
     expect(setupMouseKeyboard(p, h.id)).toBe(true);
     expect(p.groups[0]).toMatchObject({ name: "Right half", zone: true });
     expect(h.rules.map((r) => r.when.type)).toEqual(["zone", "mouse"]);
     const kb = h.anchors.find((a) => a.name === "Keyboard")!;
-    // adjust the keyboard anchor through the layout
-    applyAnchor(p, h.id, kb.id);
+    // adjust the keyboard anchor through the layout: move/turn the hand, capture, reset the layout
     p.components[0].x = 470; p.components[0].rotation = -12;
     captureAnchor(p, h.id, kb.id);
-    expect([kb.x, kb.rotation]).toEqual([470, -12]);
+    expect(kb).toMatchObject({ on: "canvas", x: 470, y: 380, rotation: -12 });
     expect(p.components[1].x).toBe(800); // the mouse never moved
     // the full machine routes with the generated setup
     const e = new Engine();

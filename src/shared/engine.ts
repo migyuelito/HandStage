@@ -11,7 +11,8 @@
 //   * Nothing active → the layer's idle image.
 // Art sets swap asset ids at the very end, so one mapping works for every set.
 
-import { HandController, type HandPose } from "./hands";
+import { anchorPoses, HandController, type HandPose } from "./hands";
+import { computeWorlds, indexRig } from "./rig";
 import { clipTime, sampleTrack, type ClipSample } from "./clips";
 import type { Asset, Clip, ClipTrack, Easing, InputEvent, Library, LiveSettings, Mapping, Preset, Trigger } from "./types";
 
@@ -163,10 +164,13 @@ export class Engine {
     if (handsKey !== this.handsKey) this.idleStart = now; // idle animations restart with a new view/preset
     const old = handsKey === this.handsKey ? this.hands : new Map<string, HandController>();
     this.handsKey = handsKey;
+    const rig = indexRig(preset.components);
+    const rest = computeWorlds(rig);
     this.hands = new Map((preset.hands ?? []).map((h) => {
+      const poses = anchorPoses(rig, rest, h);
       const c = old.get(h.id);
-      if (c) { c.def = h; return [h.id, c]; }
-      return [h.id, new HandController(h)];
+      if (c) { c.setPoses(h, poses); return [h.id, c]; }
+      return [h.id, new HandController(h, poses)];
     }));
     // Drop runtimes for deleted mappings; keep others so edits don't flicker.
     const ids = new Set(this.mappings.map((m) => m.id));

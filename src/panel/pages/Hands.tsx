@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { Plus, Trash2, Hand, MapPin, Crosshair, Wand2, Copy, ClipboardPaste, MousePointerClick, Navigation } from "lucide-react";
 import type { Renderer } from "../../shared/renderer";
-import { componentOptions, indexRig } from "../../shared/rig";
-import { addHand, addRule, addZone, applyAnchor, captureAnchor, deleteAnchor, HALF_KEYS, setupMouseKeyboard } from "../../shared/handOps";
-import { normalizeGroup } from "../../shared/schema";
+import { componentOptions, descendants, indexRig } from "../../shared/rig";
+import { addHand, addRule, addZone, captureAnchor, deleteAnchor, HALF_KEYS, isAutoAnchor, resetAnchor, setAnchorTarget, setupMouseKeyboard } from "../../shared/handOps";
+import { normalizeGroup, uid } from "../../shared/schema";
 import { keyLabel } from "../../shared/keys";
-import type { HandDef, Preset, RouteRule } from "../../shared/types";
+import type { Anchor, HandDef, Preset, RouteRule } from "../../shared/types";
 import { Card, ConfirmButton, Empty, Field, KeyCapture, Modal, NumberInput, Select, Toggle } from "../components/ui";
 import { Preview } from "../components/Preview";
 import { VirtualKeyboard } from "../components/VirtualKeyboard";
@@ -141,7 +141,7 @@ const WHEN: { value: RouteRule["when"]["type"]; label: string }[] = [
 ];
 
 function HandCard({ hand, preset, renderer }: { hand: HandDef; preset: Preset; renderer: Renderer | null }) {
-  const { editPreset, action, toast } = useStore();
+  const { editPreset, action } = useStore();
   const [live, setLive] = useState<{ target: string; override: string | null } | null>(null);
   const idx = indexRig(preset.components);
   const upd = (fn: (h: HandDef) => void) => editPreset((p) => { fn(p.hands.find((x) => x.id === hand.id)!); });
@@ -175,19 +175,11 @@ function HandCard({ hand, preset, renderer }: { hand: HandDef; preset: Preset; r
 
       <div className="editor-section">
         <h4><MapPin size={13} /> Anchors <span className="hint">— places the hand can rest</span></h4>
-        <p className="hint">To place an anchor: <b>Show</b> moves the hand there in the Rig Editor layout; drag it where it should rest, then <b>Set from layout</b>. New anchors start where the hand part is in the layout now.</p>
-        {hand.anchors.map((a) => (
-          <div key={a.id} className="row gap anchor-row">
-            <input className="grow" value={a.name} onChange={(e) => upd((h) => { h.anchors.find((x) => x.id === a.id)!.name = e.target.value; })} />
-            <span className="hint mono">{Math.round(a.x)}, {Math.round(a.y)}{a.rotation ? ` · ${Math.round(a.rotation)}°` : ""}</span>
-            <button className="btn small ghost" title="Move the hand part to this anchor in the layout" onClick={() => editPreset((p) => { applyAnchor(p, hand.id, a.id); })}>Show</button>
-            <button className="btn small ghost" title="Store the hand part's current layout position into this anchor" onClick={() => editPreset((p) => { captureAnchor(p, hand.id, a.id); })}><Crosshair size={13} /> Set from layout</button>
-            <button className="btn small" title="Send the live hand here (overrides rules, in OBS too)" onClick={() => action("handGoTo", `${hand.id}/${a.id}`)}>Go</button>
-            <ConfirmButton className="icon-btn small" confirmText="?" onConfirm={() => editPreset((p) => { if (!deleteAnchor(p, hand.id, a.id)) toast("A hand needs at least one anchor", "error"); })}><Trash2 size={13} /></ConfirmButton>
-          </div>
-        ))}
+        <p className="hint">Attach each anchor to what it belongs to (the keyboard, the mouse, one of their attachment points…) and it follows that part when you move it or swap its art. Choosing a part puts the anchor right on it; fine-tune with X / Y (in that part's own space) or drag its pin in the Rig Editor.</p>
+        {hand.anchors.map((a) => <AnchorRow key={a.id} hand={hand} a={a} preset={preset} renderer={renderer} />)}
         <div className="row gap">
-          <button className="btn small" onClick={() => editPreset((p) => { captureAnchor(p, hand.id, null, `Anchor ${hand.anchors.length + 1}`); })}><Plus size={13} /> Anchor from layout</button>
+          <button className="btn small" title="A new anchor on the hand's own position; then choose what it is attached to" onClick={() => editPreset((p) => { p.hands.find((x) => x.id === hand.id)!.anchors.push({ id: uid(), name: `Anchor ${hand.anchors.length + 1}`, on: "rest", partId: null, pointId: null, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }); })}><Plus size={13} /> Add anchor</button>
+          <button className="btn small ghost" title="New anchor at the hand part's current Rig Editor position" onClick={() => editPreset((p) => { captureAnchor(p, hand.id, null, `Anchor ${hand.anchors.length + 1}`); })}><Crosshair size={13} /> Anchor from layout</button>
           <button className="btn small ghost" title="Return to automatic routing" onClick={() => action("handAuto", hand.id)}>Back to automatic</button>
         </div>
       </div>
@@ -251,6 +243,56 @@ function HandCard({ hand, preset, renderer }: { hand: HandDef; preset: Preset; r
         </div>
       </div>
     </Card>
+  );
+}
+
+/** One anchor: what it is attached to, its offsets, and preview / go buttons. */
+function AnchorRow({ hand, a, preset, renderer }: { hand: HandDef; a: Anchor; preset: Preset; renderer: Renderer | null }) {
+  const { editPreset, action, toast } = useStore();
+  const ua = (fn: (x: Anchor) => void) => editPreset((p) => { const x = p.hands.find((h) => h.id === hand.id)?.anchors.find((y) => y.id === a.id); if (x) fn(x); });
+  const idx = indexRig(preset.components);
+  const mine = new Set([hand.componentId, ...descendants(idx, hand.componentId)]);
+  const part = a.on === "part" ? idx.byId.get(a.partId ?? "") : undefined;
+  const missing = a.on === "part" && !part;
+  const targets = [
+    { value: "@rest", label: "The hand's own Rig Editor position" },
+    { value: "@canvas", label: "A fixed place on the canvas" },
+    ...(missing ? [{ value: a.partId ?? "", label: "(deleted part)" }] : []),
+    ...componentOptions(preset.components).filter((o) => !mine.has(o.value)),
+  ];
+  const pick = (v: string) => editPreset((p) => { if (v.startsWith("@")) setAnchorTarget(p, hand.id, a.id, v.slice(1) as Anchor["on"]); else setAnchorTarget(p, hand.id, a.id, "part", v); });
+  const scale = Math.abs(a.scaleX);
+  return (
+    <div className="rule-card">
+      <div className="row gap wrap">
+        <MapPin size={14} className="muted" />
+        <input className="grow title-input" value={a.name} onChange={(e) => ua((x) => { x.name = e.target.value; })} />
+        {a.id === hand.homeAnchorId && <span className="tag" title="Where the hand starts and returns to">Home</span>}
+        {isAutoAnchor(a)
+          ? <span className="tag on" title="Sits exactly on what it is attached to">Automatic</span>
+          : <button className="btn small ghost" disabled={a.on === "canvas"} title={a.on === "canvas" ? "A canvas anchor has no target to return to: attach it to a part first" : "Put it back right on its target, with the hand's own rotation and scale"} onClick={() => editPreset((p) => { resetAnchor(p, hand.id, a.id); })}>Reset to automatic</button>}
+        <button className="btn small ghost" title="Show the hand at this anchor in the test preview (Reset there to clear)" onClick={() => renderer?.input({ type: "hand", hand: hand.id, anchor: a.id })}>Preview</button>
+        <button className="btn small ghost" title="Store where the hand part is now in the Rig Editor (rotation and scale relative to its saved home pose), then use Reset layout" onClick={() => editPreset((p) => { captureAnchor(p, hand.id, a.id); })}><Crosshair size={13} /> Set from layout</button>
+        <button className="btn small" title="Send the live hand here (overrides rules, in OBS too)" onClick={() => action("handGoTo", `${hand.id}/${a.id}`)}>Go</button>
+        <ConfirmButton className="icon-btn small" confirmText="?" onConfirm={() => editPreset((p) => { if (!deleteAnchor(p, hand.id, a.id)) toast("A hand needs at least one anchor", "error"); })}><Trash2 size={13} /></ConfirmButton>
+      </div>
+      <div className="grid2">
+        <Field label="Attached to"><Select value={a.on === "part" ? a.partId ?? "" : `@${a.on}`} onChange={pick} options={targets} /></Field>
+        {part && part.attachPoints.length > 0 && (
+          <Field label="Attachment point">
+            <Select value={a.pointId ?? ""} onChange={(pt) => editPreset((p) => { setAnchorTarget(p, hand.id, a.id, "part", part.id, pt || null); })}
+              options={[{ value: "", label: "Part origin" }, ...part.attachPoints.map((x) => ({ value: x.id, label: x.name }))]} />
+          </Field>
+        )}
+      </div>
+      {missing && <div className="banner warn small">The part this anchor was attached to no longer exists, so the hand uses its own Rig Editor position. Choose a new target.</div>}
+      <div className="grid4">
+        <Field label="X" hint={a.on === "canvas" ? "canvas px" : a.on === "rest" ? "added to the hand's X" : "in the part's space"}><NumberInput value={a.x} onChange={(v) => ua((x) => { x.x = v; })} /></Field>
+        <Field label="Y"><NumberInput value={a.y} onChange={(v) => ua((x) => { x.y = v; })} /></Field>
+        <Field label="Rotation" hint="added to the hand's"><NumberInput value={a.rotation} suffix="°" onChange={(v) => ua((x) => { x.rotation = v; })} /></Field>
+        <Field label="Scale" hint="times the hand's"><NumberInput value={scale} step={0.05} min={0.01} onChange={(v) => ua((x) => { const n = Math.max(0.01, Math.abs(v)); x.scaleX = Math.sign(x.scaleX || 1) * n; x.scaleY = Math.sign(x.scaleY || 1) * n; })} /></Field>
+      </div>
+    </div>
   );
 }
 

@@ -80,5 +80,28 @@ Full test plan run, OBS verification (real OBS if available, otherwise Chromium)
 
 ---
 
+## Refinement round (feedback on 1.0, 2026-12-01)
+Four issues found while testing 1.0. Done in small phases, each tested and approved before the next.
+
+**R1 · Investigation ✅.** Root causes:
+- Shared cause (issues 1, 2, part of 3): positions are stored in the parent's space with nothing saying which space; only canvas dragging converts screen movement. A routed hand had two competing transforms: its Rig Editor pose and the anchor, which replaced position, rotation and scale.
+- Anchors: the Mouse ↔ keyboard setup placed "Keyboard" 300 px left of the hand, ignoring the keyboard; changing the hand part reinterpreted anchors in another space; "Show" overwrote the part's layout position; no drag, numbers, targets or on-canvas display.
+- Orientation: one rotation serves both "how the art faces" and "how the rig is posed"; the anchor's rotation overrode a routed hand's rotation; the sample mixes camera views (paws from the top, keyboard and reach offsets as seen from behind).
+- Directional controls: the tree's ↑/↓ move draw order but the list shows back-most first, so ↑ moves the row down; keyboard nudges change the parent-space X/Y, so they reverse under rotated or mirrored parents. ←/→ (attach / detach) behave correctly in code.
+- Bindings: `Component.bind` is a single slot; the engine already resolves many mappings per part predictably.
+
+**R2 · Anchor system ✅** (2026-12-01). Anchors relative to the hand's own position, a part / attachment point, or the canvas; lossless schema v3 migration; automatic placement + reset; numeric editing; draggable pins in the Rig Editor (D-019).
+*Acceptance:* old anchors resolve to identical poses; anchors follow their part, ignore art swaps and canvas size; pins land where dropped under any target transform; a deleted target falls back and is repaired.
+
+**R3 · Orientation and transforms ⬜.** Art-only rotation/flip per part; routed hands keep their Rig Editor rotation; editor preview holds routed hands at rest; hand convention (fingers forward, left = mirrored right) and a consistent sample camera view (needs the user's choice).
+
+**R4 · Directional controls ⬜.** Tree lists front-most first so ↑ moves up and draws on top; arrow nudges move in screen space under any parent.
+
+**R5 · Multiple device bindings ⬜.** `bind` → list of bindings (full mapping triggers, behaviour, art/move/pose/clip, priority, transition, easing, on/off), each a generated mapping; migration of single bindings; compact list UI with conflict hints.
+
+**R6 · Integration testing ⬜.** All four together: art swaps after anchors, moving parts, canvas size, keyboard ↔ mouse, simultaneous inputs, existing presets, OBS and Live Preview.
+
+---
+
 ## Progress tracking
 See `HANDSTAGE_PROGRESS.md`. Each milestone moves ⬜ → 🟡 → ✅ only with its acceptance tests passing, recorded in `HANDSTAGE_TEST_PLAN.md`.

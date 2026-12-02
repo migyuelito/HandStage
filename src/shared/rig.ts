@@ -172,6 +172,13 @@ export function cssTransform(w: World, pivotX: number, pivotY: number, extra?: {
   return `${t} translate(${-pivotX}px,${-pivotY}px) translate(-50%,-50%)`;
 }
 
+/** Canvas point → a component's local space (inverse of localToCanvas). */
+export function canvasToLocal(w: World, x: number, y: number) {
+  const vx = x - w.x, vy = y - w.y;
+  const cos = Math.cos(-w.rotation * RAD), sin = Math.sin(-w.rotation * RAD);
+  return { x: (vx * cos - vy * sin) / (w.scaleX || 1), y: (vx * sin + vy * cos) / (w.scaleY || 1) };
+}
+
 /** Point in a component local space → canvas space. */
 export function localToCanvas(w: World, px: number, py: number) {
   const sx = px * w.scaleX, sy = py * w.scaleY;

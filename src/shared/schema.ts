@@ -226,9 +226,27 @@ export function normalizePose(p: any): Pose {
 
 const EASINGS = ["linear", "ease-out", "ease-in-out", "overshoot"];
 
-export function normalizeAnchor(a: any): Anchor {
+/**
+ * `hand` / `parent` (the hand part and its parent, when known) convert anchors
+ * saved before schema v3, which stored the hand part's absolute local pose:
+ * they become anchors on that parent (or the canvas) at exactly the same place.
+ */
+export function normalizeAnchor(a: any, hand?: Component, parent?: Component): Anchor {
   const o = obj(a);
-  return { id: str(o.id) || uid(), name: str(o.name, "Anchor"), x: num(o.x, 0), y: num(o.y, 0), rotation: num(o.rotation, 0, -3600, 3600), scaleX: scaleNum(o.scaleX, 1), scaleY: scaleNum(o.scaleY, 1) };
+  const base = { id: str(o.id) || uid(), name: str(o.name, "Anchor"), x: num(o.x, 0), y: num(o.y, 0), rotation: num(o.rotation, 0, -3600, 3600), scaleX: scaleNum(o.scaleX, 1), scaleY: scaleNum(o.scaleY, 1) };
+  if (typeof o.on === "string") {
+    const partId = o.on === "part" ? strOrNull(o.partId) : null;
+    const on = partId ? "part" : o.on === "canvas" ? "canvas" : "rest";
+    return { ...base, on, partId, pointId: partId ? strOrNull(o.pointId) : null };
+  }
+  // pre-v3: rotation/scale were absolute, now they are relative to the hand part's Rig Editor pose
+  const rel = {
+    rotation: base.rotation - (hand?.rotation ?? 0),
+    scaleX: scaleNum(base.scaleX / (hand?.scaleX || 1), 1), scaleY: scaleNum(base.scaleY / (hand?.scaleY || 1), 1),
+  };
+  const at = hand?.attachTo && parent ? parent.attachPoints.find((p) => p.id === hand.attachTo) : undefined;
+  if (hand && parent && hand.inherit.position) return { ...base, ...rel, on: "part", partId: parent.id, pointId: at?.id ?? null };
+  return { ...base, ...rel, on: "canvas", partId: null, pointId: null, x: base.x + (at?.x ?? 0), y: base.y + (at?.y ?? 0) };
 }
 
 export function normalizeRouteWhen(w: any): RouteWhen {
@@ -249,9 +267,12 @@ export function normalizeRule(r: any): RouteRule {
   };
 }
 
-export function normalizeHand(h: any): HandDef {
+/** `components`: the rig the hand belongs to (needed to convert pre-v3 anchors). */
+export function normalizeHand(h: any, components: Component[] = []): HandDef {
   const o = obj(h);
-  const anchors = arr(o.anchors).map(normalizeAnchor);
+  const part = components.find((c) => c.id === str(o.componentId));
+  const parent = part?.parentId ? components.find((c) => c.id === part.parentId) : undefined;
+  const anchors = arr(o.anchors).map((a) => normalizeAnchor(a, part, parent));
   const home = str(o.homeAnchorId);
   return {
     id: str(o.id) || uid(), name: str(o.name, "Hand"), componentId: str(o.componentId), anchors,
@@ -327,19 +348,20 @@ export function normalizePreset(p: any): Preset {
   if (!views.length) views = [{ id: "main", name: "Main", kind: "top" }];
   const activeViewId = views.some((v) => v.id === str(o.activeViewId)) ? str(o.activeViewId) : str(views[0].id);
   const vt = obj(o.viewTransition);
+  const components = normalizeComponents(o.components);
   return {
     id: str(o.id) || uid(),
     name: str(o.name, "Preset"),
-    schemaVersion: 2,
+    schemaVersion: 3,
     views: views.map((v) => normalizeView(v, v.id === activeViewId, canvas)),
     activeViewId,
     viewTransition: { type: vt.type === "fade" ? "fade" : "cut", ms: num(vt.ms, 250, 0, 5000) },
     canvas,
     artSets,
     activeArtSetId: artSets.some((a) => a.id === active) ? active : artSets[0].id,
-    components: normalizeComponents(o.components),
+    components,
     poses: arr(o.poses).map(normalizePose),
-    hands: arr(o.hands).map(normalizeHand),
+    hands: arr(o.hands).map((h) => normalizeHand(h, components)),
     clips: arr(o.clips).map(normalizeClip),
     groups: arr(o.groups).map(normalizeGroup),
     mappings: arr(o.mappings).map(normalizeMapping),
@@ -357,13 +379,14 @@ export function normalizeView(v: any, isActive: boolean, fallbackCanvas = { widt
   const o = obj(v);
   const base: View = { id: str(o.id) || uid(), name: str(o.name, "View"), kind: ["top", "front", "custom"].includes(o.kind) ? o.kind : "custom" };
   if (isActive) return base; // its rig is the preset top level
+  const components = normalizeComponents(o.components);
   return {
     ...base,
     canvas: o.canvas ? normalizeCanvas(o.canvas) : { ...fallbackCanvas },
-    components: normalizeComponents(o.components),
+    components,
     mappings: arr(o.mappings).map(normalizeMapping),
     poses: arr(o.poses).map(normalizePose),
-    hands: arr(o.hands).map(normalizeHand),
+    hands: arr(o.hands).map((h) => normalizeHand(h, components)),
     clips: arr(o.clips).map(normalizeClip),
   };
 }

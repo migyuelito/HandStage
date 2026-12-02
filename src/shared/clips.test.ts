@@ -145,7 +145,7 @@ describe("clip playback", () => {
 
   it("device routing can trigger animations (hand moving to an anchor)", () => {
     const p = rig();
-    p.hands = [{ id: "rh", name: "R", componentId: "hand", anchors: [{ id: "m", name: "m", x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }, { id: "k", name: "k", x: 100, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }], homeAnchorId: "m", rules: [], returnAfterMs: 0, returnDurationMs: 300, tieBreak: "latest" }];
+    p.hands = [{ id: "rh", name: "R", componentId: "hand", anchors: [{ id: "m", name: "m", on: "canvas", partId: null, pointId: null, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }, { id: "k", name: "k", on: "canvas", partId: null, pointId: null, x: 100, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }], homeAnchorId: "m", rules: [], returnAfterMs: 0, returnDurationMs: 300, tieBreak: "latest" }];
     p.mappings = [defaultMapping({ clipId: "wave", behavior: "hold", transitionMs: 0, trigger: { type: "hand", handId: "rh", anchorId: "k", state: "moving" } })];
     p.clips = p.clips.filter((c) => !c.idle);
     const e = start(p);

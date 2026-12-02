@@ -5,12 +5,14 @@ import {
 } from "lucide-react";
 import type { Renderer } from "../../shared/renderer";
 import { computeWorlds, indexRig, localFromWorld } from "../../shared/rig";
+import { anchorPoint } from "../../shared/hands";
+import { moveAnchorTo } from "../../shared/handOps";
 import {
   addComponent, deleteSubtree, duplicateSubtree, groupComponent, indent, isLocked, moveAmongSiblings, outdent,
   reparentKeepWorld, setAllLocked, ungroup,
 } from "../../shared/rigOps";
 import { uid } from "../../shared/schema";
-import type { Component, Preset } from "../../shared/types";
+import type { Anchor, Component, HandDef, Preset } from "../../shared/types";
 import { AssetPicker } from "../components/AssetPicker";
 import { Card, ConfirmButton, Empty, Field, NumberInput, Toggle } from "../components/ui";
 import { Preview } from "../components/Preview";
@@ -31,6 +33,9 @@ export function LayoutEditor() {
   const [snap, setSnap] = useState(true);
   const [guides, setGuides] = useState(true);
   const [checker, setChecker] = useState(true);
+  const [showAnchors, setShowAnchors] = useState(true);
+  /** Hands the editor preview has sent to an anchor (cleared by clicking the empty canvas). */
+  const previewed = useRef(new Set<string>());
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [editingPose, setEditingPose] = useState<string | null>(null);
@@ -148,6 +153,26 @@ export function LayoutEditor() {
     window.addEventListener("pointerup", up);
   };
 
+  // Anchor pins: dragging moves the anchor relative to whatever it is attached to;
+  // the preview's hand goes to that anchor so its art follows the pin.
+  const dragAnchor = (e: React.PointerEvent, h: HandDef, a: Anchor, p0: { x: number; y: number }) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setSelId(null);
+    renderer?.input({ type: "hand", hand: h.id, anchor: a.id });
+    previewed.current.add(h.id);
+    snapshot();
+    const sx = e.clientX, sy = e.clientY;
+    const move = (ev: PointerEvent) => editPreset((p) => { moveAnchorTo(p, h.id, a.id, { x: p0.x + (ev.clientX - sx) / k, y: p0.y + (ev.clientY - sy) / k }, snapV); });
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  const clearPreviewHands = () => {
+    for (const id of previewed.current) renderer?.input({ type: "hand", hand: id, anchor: null });
+    previewed.current.clear();
+  };
+
   const center = (axis: "x" | "y") => {
     if (!sel) return;
     const parent = sel.parentId ? idx.byId.get(sel.parentId) : undefined;
@@ -172,7 +197,7 @@ export function LayoutEditor() {
       <div className="page-head">
         <div>
           <h1>Rig Editor</h1>
-          <p className="sub">Build rigs from any number of parts. Drag to move · corner handle to scale · top handle to rotate · arrows nudge (Shift = 10px) · Ctrl+Z / Ctrl+Y. Drag parts in the tree onto another part to attach them.</p>
+          <p className="sub">Build rigs from any number of parts. Drag to move · corner handle to scale · top handle to rotate · arrows nudge (Shift = 10px) · Ctrl+Z / Ctrl+Y. Drag parts in the tree onto another part to attach them. Drag the round pins to place where routed hands rest (anchors).</p>
         </div>
         <div className="row gap">
           <button className="btn small" onClick={undo} disabled={!past.current.length}><Undo2 size={15} /> Undo</button>
@@ -247,7 +272,7 @@ export function LayoutEditor() {
         <div className="col">
           <div className="layout-canvas-wrap">
             <Preview checker={checker} className="layout-preview" onRenderer={setRenderer}>
-              <div className="editor-layer" ref={hostRef} onPointerDown={() => setSelId(null)}>
+              <div className="editor-layer" ref={hostRef} onPointerDown={() => { setSelId(null); clearPreviewHands(); }}>
                 <div className="editor-canvas" style={{ width: cw, height: ch, transform: `translate(${ox}px, ${oy}px) scale(${k})`, backgroundSize: guides && grid > 1 ? `${grid}px ${grid}px` : undefined }} data-grid={guides && grid > 1 ? "on" : "off"}>
                   {guides && <><div className="guide v" style={{ left: cw / 2 }} /><div className="guide h" style={{ top: ch / 2 }} /></>}
                   {renderer && boxes.map((c) => {
@@ -269,6 +294,16 @@ export function LayoutEditor() {
                       </div>
                     );
                   })}
+                  {showAnchors && preset.hands.map((h) => h.anchors.map((a) => {
+                    const pt = anchorPoint(idx, worlds, h, a);
+                    const where = a.on === "part" ? idx.byId.get(a.partId ?? "")?.name ?? "deleted part" : a.on === "rest" ? "its own position" : "the canvas";
+                    return (
+                      <span key={h.id + a.id} className={`anchor-pin ${a.id === h.homeAnchorId ? "home" : ""}`} title={`${h.name}: ${a.name} (attached to ${where}). Drag to move.`}
+                        style={{ left: pt.x, top: pt.y, width: 16 / k, height: 16 / k, borderWidth: 2 / k }} onPointerDown={(e) => dragAnchor(e, h, a, pt)}>
+                        <span className="anchor-label" style={{ transform: `scale(${1 / k}) translate(-50%, 0)` }}>{h.name}: {a.name}</span>
+                      </span>
+                    );
+                  }))}
                   {sel && selWorld && (
                     <>
                       <span className="pivot-dot" title="Origin / pivot" style={{ left: selWorld.x, top: selWorld.y, width: 10 / k, height: 10 / k }} />
@@ -298,6 +333,7 @@ export function LayoutEditor() {
                 <Toggle label="Snap" checked={snap} onChange={setSnap} />
                 <Toggle label="Guides" checked={guides} onChange={setGuides} />
                 <Toggle label="Transparency" checked={checker} onChange={setChecker} />
+                {preset.hands.length > 0 && <Toggle label="Anchors" checked={showAnchors} onChange={setShowAnchors} />}
               </div></div>
             </div>
             <p className="hint">Set your OBS Browser Source to the same width and height as the canvas for pixel-perfect output.</p>

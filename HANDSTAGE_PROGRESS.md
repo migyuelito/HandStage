@@ -1,8 +1,27 @@
 # HandStage — Progress
 
-Last updated: 2026-12-01 · **Phase 8 (Drawing and tablet input): complete, awaiting review.** Phase 7 approved and committed (`2351a7d`).
+Last updated: 2026-12-01 · **Refinement round, R2 (Anchor system): complete, awaiting review.** Phase 8 approved and committed (`4de1f32`), released as v1.0.0.
 
-## Phase 8 — completed ✅
+## Refinement round (feedback on 1.0)
+R1 investigation → R2 anchors → R3 orientation and transforms → R4 directional controls → R5 multiple device bindings → R6 integration testing. Root causes and the plan are in `HANDSTAGE_ROADMAP.md` → "Refinement round".
+
+### R2 — Anchor system ✅
+| Item | Where | Verified by |
+|---|---|---|
+| Anchors are placed relative to a target: the hand's own Rig Editor position (`rest`), a part or one of its attachment points (`part`, offsets in the part's own space), or the canvas; rotation/scale are relative to the hand's Rig Editor pose (D-019) | `types.ts` (`Anchor`), `hands.ts` (`anchorPoint`, `anchorPoses`) | unit tests |
+| Lossless migration (schema v3): old anchors become anchors on the hand's parent (or the canvas) at exactly the same place, including attachment points, rotated/mirrored parents and hands with their own rotation/scale | `schema.ts` (`normalizeAnchor`, `normalizeHand(h, components)`) | unit tests + the real Sample Paws preset in the panel and the overlay |
+| Engine resolves anchors against the rig at rest on every config change; editing the anchor a hand is at moves it at once (and re-aims a move in progress) | `engine.ts`, `HandController.setPoses` | unit test + browser |
+| Automatic placement: choosing a part puts the anchor on it; "Reset to automatic" clears offsets; the Mouse ↔ keyboard setup aims at the real keyboard part (over the zone's keys for key-by-key keyboards) instead of a fixed −300 px offset | `handOps.ts` (`setAnchorTarget`, `resetAnchor`, `findKeyboard`, `setupMouseKeyboard`) | unit tests |
+| Hands page: per anchor "Attached to" (part or attachment point), numeric X / Y / rotation / scale, Automatic tag / Reset to automatic, Preview (test preview only). "Show" (it overwrote the part's layout position) is replaced by Preview; "Set from layout" and "Anchor from layout" stay | `Hands.tsx` | browser |
+| Rig Editor: draggable anchor pins for every routed hand (home in blue), labelled; the preview's hand follows the pin while dragging; "Anchors" toggle | `Layout.tsx`, `styles.css`, `handOps.moveAnchorTo` | browser + unit test (pin lands exactly where dropped under rotated/mirrored/scaled targets) |
+| New hands: "Home" sits on the hand's own Rig Editor position, so moving the hand in the Rig Editor moves home too | `handOps.addHand` | unit tests |
+| Rig health: anchors on deleted parts / attachment points are reported and repaired (back to the hand's own position, where they already fall back to) | `rigHealth.ts` | unit test |
+
+**R2 notes:** changing the canvas size never moved parts or anchors, and still doesn't (verified by test). "Set from layout" stores rotation and scale relative to the hand's saved home pose, so use **Reset layout** after it. Your Sample Paws preset routes the hand "Left paw" with the part **Mouse**; its anchors still point where they always did (partly off the canvas). Re-attach them on the Hands page if that wasn't intended. Nothing was changed in your data.
+
+---
+
+## Phase 8 (approved)
 | Item | Where | Verified by |
 |---|---|---|
 | Pen backend: Raw Input HID digitizer (global, INPUTSINK), decoded with hid.dll `HidP_*`; proximity, contact, pressure, tilt X/Y, barrel, eraser/invert, tablet buttons (HID button page); device arrival/removal | `src-tauri/src/input/pen.rs` (`raw`) | desktop e2e with Windows' synthetic pen (real Raw Input path) |
@@ -165,7 +184,7 @@ Rig export extras (P7).
 None found. All 30 pre-existing tests pass unchanged in meaning (engine tests were ported to component ids). The renderer comparison against the previous commit matched to the pixel, and hotkeys, overlay connection and live config work end to end.
 
 ## Testing status
-116 TypeScript tests (engine 19, rig 15, rig operations 7, views 7, poses 9, hands 19, devices 12, clips 14, rig health 4, pen 10) · 25 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
+132 TypeScript tests (engine 19, rig 15, rig operations 7, views 7, poses 9, hands 19, devices 12, clips 14, rig health 4, pen 10, anchors 16) · 25 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
 
 ## Known limitations (new this phase)
 Transforms compose without shear; attachment points carry position only (no rotation); art-less groups show their canvas box only when selected. Full list in docs/LIMITATIONS.md.

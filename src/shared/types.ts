@@ -185,10 +185,23 @@ export interface KeyGroup {
   zone: boolean;
 }
 
-/** A named place a hand can rest (absolute local pose of the hand part). */
+/**
+ * A named place a hand can rest. It is placed relative to something, so it
+ * stays put when other things change:
+ * - "rest": the hand part's own Rig Editor position (x/y add to its X/Y);
+ * - "part": a rig part or one of its attachment points (x/y in that part's
+ *   own space, like a child part), so it follows the part around;
+ * - "canvas": a fixed canvas position (x/y in canvas px).
+ * Rotation adds to, and scale multiplies, the hand part's Rig Editor pose.
+ * Zero offsets = the automatic placement ("on the target").
+ */
 export interface Anchor {
   id: string;
   name: string;
+  on: "rest" | "part" | "canvas";
+  /** on "part": the part, and optionally one of its attachment points. */
+  partId: string | null;
+  pointId: string | null;
   x: number;
   y: number;
   rotation: number;

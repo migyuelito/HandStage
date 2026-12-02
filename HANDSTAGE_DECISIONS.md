@@ -46,10 +46,17 @@ Format: **Decision** · Reasoning · Alternatives · Consequences. Status: *Prop
 - **Consequences:** a privacy statement update ("keys used by zones/keys on your keyboard rig are identified"). Generating a full keyboard rig means all its keys are identified, so the UI must say so.
 
 ### D-008 · Hand routing is a per-hand state machine in the engine, tweening between anchors · *Accepted, implemented (Phase 4)*
-- **Implementation notes:** `src/shared/hands.ts`. Anchors belong to the hand (captured from the layout, like poses). Overrides are broadcast by Rust (`handGoTo` / `handAuto`) to every overlay, because the state machines run in the overlays/previews. Interpolation is clamped so a backwards clock can never extrapolate.
+- **Implementation notes:** `src/shared/hands.ts`. Anchors belong to the hand; since R2 they are placed relative to a target (D-019). Overrides are broadcast by Rust (`handGoTo` / `handAuto`) to every overlay, because the state machines run in the overlays/previews. Interpolation is clamped so a backwards clock can never extrapolate.
 - **Why:** routing must survive overlapping inputs, interruptions and resets without snapping or getting stuck. A small explicit state machine is testable with fake time.
 - **Alternatives:** implement routing as high-priority mappings with offsets (no memory of where the hand is, no interruption handling).
 - **Consequences:** `Engine` gains a `hands` module and `busy()` accounts for tweens. Every reset path calls `hands.recover()`.
+
+### D-019 · Anchors are placed relative to a target, resolved against the rig at rest · *Accepted, implemented (R2)*
+- **Why:** anchors stored the hand part's absolute local pose with no record of the space it was in. Changing the hand part, its parent or the device layout left them pointing at unrelated places, and the anchor's rotation/scale silently replaced the hand's own.
+- **How:** `Anchor { on: "rest" | "part" | "canvas", partId, pointId, x, y, rotation, scaleX, scaleY }`. "rest" offsets add to the hand part's own X/Y; "part" offsets are in the part's own space from its origin or an attachment point (like a child part); "canvas" is fixed. Rotation adds to, and scale multiplies, the hand part's Rig Editor pose. `anchorPoses` converts them to the hand's parent space with `localFromWorld` using rest worlds, once per config change, so a part bouncing under input never drags the hand. Zero offsets = automatic placement. A missing part falls back to the hand's own position.
+- **Migration (schema v3):** an anchor without `on` becomes "part" on the hand's parent (with its attachment point) at the same offsets, or "canvas" for top-level hands and hands that don't inherit position; rotation/scale become relative. Every old anchor resolves to the same pose (tests).
+- **Alternatives:** world-axis offsets from the target (simpler numbers, but anchors wouldn't follow a scaled or mirrored device); keeping absolute anchors and adding a target id (keeps the rotation override problem).
+- **Consequences:** `normalizeHand` needs the view's components. "Show" (which wrote anchors into the layout) is replaced by a preview-only button. "Set from layout" stores rotation/scale relative to the part's saved home pose.
 
 ### D-015 · The active view's rig stays at the preset top level · *Accepted, implemented (Phase 2)*
 - **Decision:** the live view's `components`, `mappings` and `canvas` stay at the top level of the preset; inactive views store theirs inside their `views[]` entry. Switching (Rust `switch_view`) swaps the two, so each rig exists exactly once on disk.

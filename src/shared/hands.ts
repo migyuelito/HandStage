@@ -10,8 +10,13 @@
 // moves (so a quick tap doesn't yank it off the mouse). Moves tween from the
 // hand's CURRENT position, so interrupting a move never makes it jump.
 // The hand only moves its own root part; the mouse/keyboard are separate parts.
+//
+// Anchors are stored relative to a target (the hand's Rig Editor position, a
+// part, or the canvas); `anchorPoses` turns them into poses in the hand part's
+// parent space using the rig at rest, so a bouncing keyboard never drags the
+// hand and moving a device in the Rig Editor carries its anchors along.
 
-import { EASE } from "./rig";
+import { EASE, localFromWorld, localToCanvas, type RigIndex, type World } from "./rig";
 import type { Anchor, HandDef, RouteRule } from "./types";
 
 export interface HandPose { x: number; y: number; rotation: number; scaleX: number; scaleY: number }
@@ -33,6 +38,42 @@ export interface RouteInputs {
 const poseOf = (a: Anchor): HandPose => ({ x: a.x, y: a.y, rotation: a.rotation, scaleX: a.scaleX, scaleY: a.scaleY });
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
+/**
+ * Canvas point where the hand part's origin sits at an anchor (rig at rest).
+ * A missing part falls back to the hand's own Rig Editor position.
+ */
+export function anchorPoint(idx: RigIndex, worlds: Map<string, World>, hand: HandDef, a: Anchor): { x: number; y: number } {
+  if (a.on === "canvas") return { x: a.x, y: a.y };
+  const self = idx.byId.get(hand.componentId);
+  const t = a.on === "part" ? idx.byId.get(a.partId ?? "") : undefined;
+  if (t) {
+    const pt = a.pointId ? t.attachPoints.find((p) => p.id === a.pointId) : undefined;
+    return localToCanvas(worlds.get(t.id)!, (pt?.x ?? 0) + a.x, (pt?.y ?? 0) + a.y);
+  }
+  if (!self) return { x: a.x, y: a.y };
+  if (a.on === "part") return { x: worlds.get(self.id)!.x, y: worlds.get(self.id)!.y };
+  // "rest": offsets add to the hand part's own X/Y (its parent's axes)
+  const parent = self.parentId ? idx.byId.get(self.parentId) : undefined;
+  const pw = parent ? worlds.get(parent.id) : undefined;
+  const at = self.attachTo && parent ? parent.attachPoints.find((p) => p.id === self.attachTo) : undefined;
+  if (!pw || !self.inherit.position) return { x: self.x + a.x + (at?.x ?? 0), y: self.y + a.y + (at?.y ?? 0) };
+  return localToCanvas(pw, self.x + a.x + (at?.x ?? 0), self.y + a.y + (at?.y ?? 0));
+}
+
+/** The hand part's pose (in its parent's space) at every anchor, for the rig at rest. */
+export function anchorPoses(idx: RigIndex, worlds: Map<string, World>, hand: HandDef): Map<string, HandPose> {
+  const out = new Map<string, HandPose>();
+  const c = idx.byId.get(hand.componentId);
+  for (const a of hand.anchors) {
+    if (!c) { out.set(a.id, poseOf(a)); continue; }
+    const parent = c.parentId ? idx.byId.get(c.parentId) : undefined;
+    const p = anchorPoint(idx, worlds, hand, a);
+    const l = localFromWorld(c, parent, parent ? worlds.get(parent.id) : undefined, { x: p.x, y: p.y, rotation: 0, scaleX: 1, scaleY: 1 });
+    out.set(a.id, { x: l.x, y: l.y, rotation: c.rotation + a.rotation, scaleX: c.scaleX * a.scaleX, scaleY: c.scaleY * a.scaleY });
+  }
+  return out;
+}
+
 export class HandController {
   pose: HandPose;
   target: string;
@@ -48,11 +89,23 @@ export class HandController {
   private pending: { anchor: string; since: number } | null = null;
   private lastActive = -Infinity;
 
-  constructor(public def: HandDef) {
+  /** @param poses from `anchorPoses`; without it anchors are read as plain poses (tests). */
+  constructor(public def: HandDef, private poses = new Map(def.anchors.map((a) => [a.id, poseOf(a)]))) {
     const home = this.anchor(def.homeAnchorId) ?? def.anchors[0];
     this.target = home?.id ?? "";
-    this.pose = home ? poseOf(home) : { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 };
+    this.pose = home ? this.poseAt(home.id) : { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 };
     this.from = this.to = this.pose;
+  }
+
+  private poseAt(anchorId: string): HandPose {
+    return this.poses.get(anchorId) ?? { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 };
+  }
+
+  /** New config: an edited anchor applies at once, also mid-move (the tween re-aims). */
+  setPoses(def: HandDef, poses: Map<string, HandPose>) {
+    this.def = def;
+    this.poses = poses;
+    if (this.anchor(this.target)) this.to = this.poseAt(this.target);
   }
 
   get active(): boolean {
@@ -146,7 +199,7 @@ export class HandController {
     const a = this.anchor(anchorId);
     if (!a) return;
     this.from = { ...this.pose }; // start from wherever the hand is right now
-    this.to = poseOf(a);
+    this.to = this.poseAt(a.id);
     this.t0 = now;
     this.dur = dur;
     this.ease = ease;
@@ -160,7 +213,7 @@ export class HandController {
     this.lastActive = -Infinity;
     if (instant) {
       const home = this.anchor(this.def.homeAnchorId);
-      if (home) { this.pose = this.from = this.to = poseOf(home); this.target = home.id; this.dur = 0; }
+      if (home) { this.pose = this.from = this.to = this.poseAt(home.id); this.target = home.id; this.dur = 0; }
     } else {
       this.moveTo(this.def.homeAnchorId, now, this.def.returnDurationMs, "ease-in-out");
     }

@@ -99,9 +99,9 @@ A single keyboard or mouse image keeps working. For a livelier rig:
 The mouse and the hand should be **separate parts** (the sample preset already does this). Then:
 
 1. **Keyboard zones:** on **Hands & Zones**, create zones and click keys to add them (quick-fill "Left half" / "Right half"). Zones are physical keys, so they work with any layout, and you can share them via Import / export.
-2. **Add routed hand:** pick the hand part (e.g. "Right paw"). Its current layout position becomes the **Home** anchor.
-3. **Mouse ↔ keyboard setup** (one click) adds a "Keyboard" anchor, a "Right half" zone and two rules: *zone used → go to Keyboard*, *mouse used → go back to the mouse*.
-4. **Place anchors:** click **Show** (moves the hand there in the Rig Editor layout), drag the hand where it should rest, then **Set from layout**.
+2. **Add routed hand:** pick the hand part (e.g. "Right paw"). Its **Home** anchor is the part's position in the Rig Editor (move the part there and home moves with it).
+3. **Mouse ↔ keyboard setup** (one click) adds a "Keyboard" anchor on your keyboard part (over the zone's keys if the keyboard is built key by key), a "Right half" zone and two rules: *zone used → go to Keyboard*, *mouse used → go back to the mouse*.
+4. **Place anchors:** each anchor is **attached to** something: the hand's own Rig Editor position, a part (the keyboard, the mouse, a tablet…), one of that part's attachment points, or a fixed canvas spot. An anchor on a part follows it when you move it or swap its art. Choosing a part puts the anchor right on it (**Automatic**); fine-tune with X / Y / rotation / scale, or drag its round pin in the **Rig Editor** (the preview's hand follows the pin). **Reset to automatic** puts it back on its target. **Preview** shows the hand there in the test preview only.
 5. **Tune rules:** priority (higher wins), **Delay** (ignore quick taps), **Linger** (stays active after the input stops), **Travel time**, easing. When nothing is active the hand returns home after **Return home after** (0 = stay).
 6. **Test** with the simulated keyboard and mouse beside the editor, or for real while another app is focused.
 
