@@ -167,6 +167,19 @@ Full run of all suites; e2e smoke; OBS check (real OBS if installed, otherwise C
 | Keyboard / mouse regression on the new build | mapped Left Shift → `k ShiftLeft 1/0`; unmapped F15 → anonymous `a`; mouse click → `m left` |
 | Not verified | any **physical** tablet or pen; tablet express keys over HID (synthetic pens have none); Settings → Diagnostics pen device list in the real app window (the browser dev mock has no pen fields) |
 
+## R3 results: orientation and transforms (2026-12-01)
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | **141/141 pass** (+9 in `orientation.test.ts`: art turn/flip CSS order and overlay; art fields never change worlds of children/attachment points; mirrored parts turn their image the other way; schema defaults and round trip; grandchild position and axis match matrix composition for rotated/scaled/mirrored parents with an attachment point; routed hand held at rest in the editor but moved by a pin preview; mouse/tablet across vs behind; hand template right/left × across/behind (thumb side, finger direction)). Updated: keyboard layout test now checks both views; template geometry test pinned to "behind"; pen grip pose names ("Right hand: …") |
+| `cargo test --lib` | **26/26 pass** (+1: the sample faces across the desk: keyboard/mouse art flipped, mouse follow inverted, W reach down, Space reach up, paw art untouched) |
+| `tsc`, frontend build | pass |
+| Sample (dev build, panel in local mode with the new sample) | idle: space bar and mouse buttons towards the viewer, right paw's toes on the mouse buttons, left paw over A/S/D; W held → paw one row down; Space + left click → paw up to the space bar and the bottom-left (left) button glows |
+| Rig Editor (browser) | Image rotation / flips shown for parts with art; ↻ turned the keyboard art 90° and the selection box followed at once (after the box-lag fix); a routed paw stayed at its Rig Editor pose while a zone key sent its controller to the keyboard |
+| Builders (browser) | Keyboard… default "Across the desk": Space above S, W below S; Hand template default Right / Across → "Right hand", scale (1, −1) |
+| Data safety | user data compared byte for byte with the backup afterwards (two auto-backup rotations from the dev runs undone); temporary mock files removed |
+| Not verified | the real app window (Tauri webview); OBS itself; routing animation in the hidden browser pane (frames pause there; stepping the engine with explicit times shows the paw reaching the keyboard) |
+
 ## R2 results: anchor system (2026-12-01)
 
 | Check | Result |

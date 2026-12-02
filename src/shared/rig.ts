@@ -165,12 +165,25 @@ export function localFromWorld(c: Component, parent: Component | undefined, pw: 
   };
 }
 
-/** CSS transform placing artwork (centred, `transform-origin: 0 0`) at a world transform. */
-export function cssTransform(w: World, pivotX: number, pivotY: number, extra?: { dx: number; dy: number; rotation: number; scale: number }): string {
+/** Image-only orientation of a part (see Component.artRotation). */
+export type ArtTurn = Pick<Component, "artRotation" | "artFlipX" | "artFlipY">;
+
+/**
+ * CSS transform placing artwork (centred, `transform-origin: 0 0`) at a world
+ * transform. The art turn/flip happens last, around the image's own centre,
+ * so it never moves the part's origin.
+ */
+export function cssTransform(w: World, pivotX: number, pivotY: number, extra?: { dx: number; dy: number; rotation: number; scale: number }, art?: ArtTurn): string {
   let t = `translate(${w.x}px,${w.y}px) rotate(${w.rotation}deg) scale(${w.scaleX},${w.scaleY})`;
   if (extra) t += ` translate(${extra.dx}px,${extra.dy}px) rotate(${extra.rotation}deg) scale(${extra.scale})`;
-  return `${t} translate(${-pivotX}px,${-pivotY}px) translate(-50%,-50%)`;
+  t += ` translate(${-pivotX}px,${-pivotY}px)`;
+  if (art?.artRotation) t += ` rotate(${art.artRotation}deg)`;
+  if (art?.artFlipX || art?.artFlipY) t += ` scale(${art.artFlipX ? -1 : 1},${art.artFlipY ? -1 : 1})`;
+  return `${t} translate(-50%,-50%)`;
 }
+
+/** On-screen rotation of a part's image: a mirrored part turns its art the other way. */
+export const artScreenRotation = (w: World, art: ArtTurn) => w.rotation + (Math.sign(w.scaleX * w.scaleY) || 1) * art.artRotation;
 
 /** Canvas point → a component's local space (inverse of localToCanvas). */
 export function canvasToLocal(w: World, x: number, y: number) {

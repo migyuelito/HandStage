@@ -10,6 +10,7 @@ HandStage never requires a particular art style or a fixed number of images. One
 | **Same canvas size for every state of one part** (e.g. all left-hand images 600×600) | Parts and state swaps line up perfectly with no offsets to fiddle with. |
 | **Centre the art the same way in every state** | A part's origin is the image centre (move it with **Pivot X/Y** to rotate around a wrist or knuckle instead). |
 | **Draw at the size you'll display, or larger** | Downscaling stays crisp; upscaling blurs. |
+| **Any orientation is fine** | If an image faces the wrong way, use **Image rotation** and the **flip** buttons (Rig Editor → Properties). They turn only the image, around its centre; the part, its children, anchors and movement stay as they are, and every image the part shows (pressed art, glows, themes) turns the same way. **Mirror** (⇋ next to Scale) is different: it mirrors the part *and* everything attached to it, e.g. to turn a right hand into a left hand. |
 | **SVG is fine** | Scales without blur. Scripts inside SVGs never run (they're shown as images). |
 
 ### Animation options
@@ -87,6 +88,8 @@ Animations add their motion on top of mappings, poses, routing and each other, s
 ## 9. Keyboard and mouse made of parts
 
 A single keyboard or mouse image keeps working. For a livelier rig:
+
+**Which way it faces.** The builders, the hand template and the sample default to **across the desk**: the viewer faces you, mirrored like a webcam, so your arms come in from the top, your left hand is on the left, and the space bar and mouse buttons point at the viewer (pushing the mouse away from you moves it down the screen). Pick **over the shoulder** in the **Faces** dropdown if your hands come in from the bottom. Draw device art as seen from your chair; the across-the-desk builders flip it for you.
 
 - **Rig Editor → Keyboard…** builds one part per physical key: the main block, plus optional navigation and numpad, or **only a zone/group** (e.g. a WASD pad, keeping its layout). Choose keycap art (stretched to each key), optional pressed keycap art and body art. Without keycap art, keys are drawn as simple keycaps with labels, so it works with no art at all.
 - **Rig Editor → Mouse…** builds a body plus parts for the left, right and middle buttons, the wheel, both side buttons and lighting. Give each button a glow image: it appears over the body while that button is pressed. Lighting shows while any button is held.

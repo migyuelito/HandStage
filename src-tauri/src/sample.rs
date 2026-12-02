@@ -89,14 +89,16 @@ pub fn sample_preset() -> Value {
     ];
     let lp = "sample-lp-press-day";
     let k = |code: &str| json!({ "type": "key", "key": code });
+    // Across the desk (the default view): the paws come in from the top, so the
+    // keyboard rows run space bar first and reaching for W moves the paw DOWN.
     let mut mappings = vec![
         mapping("Left paw – any left-side key", json!({ "type": "group", "groupId": "grp-left" }), "el-left", "ly-left-paw", Some(lp), "replace", "hold", 10, (0, 0), 120),
-        mapping("W reach", k("KeyW"), "el-left", "ly-left-paw", Some(lp), "replace", "hold", 20, (14, -34), 120),
-        mapping("A reach", k("KeyA"), "el-left", "ly-left-paw", Some(lp), "replace", "hold", 20, (-30, -6), 120),
-        mapping("S press", k("KeyS"), "el-left", "ly-left-paw", Some(lp), "replace", "hold", 20, (6, -2), 120),
-        mapping("D reach", k("KeyD"), "el-left", "ly-left-paw", Some(lp), "replace", "hold", 20, (40, -4), 120),
-        mapping("Space slam", k("Space"), "el-left", "ly-left-paw", Some(lp), "replace", "hold", 15, (70, 40), 120),
-        mapping("Shift tuck", k("ShiftLeft"), "el-left", "ly-left-paw", Some(lp), "replace", "hold", 18, (-46, 18), 120),
+        mapping("W reach", k("KeyW"), "el-left", "ly-left-paw", Some(lp), "replace", "hold", 20, (14, 34), 120),
+        mapping("A reach", k("KeyA"), "el-left", "ly-left-paw", Some(lp), "replace", "hold", 20, (-30, 6), 120),
+        mapping("S press", k("KeyS"), "el-left", "ly-left-paw", Some(lp), "replace", "hold", 20, (6, 2), 120),
+        mapping("D reach", k("KeyD"), "el-left", "ly-left-paw", Some(lp), "replace", "hold", 20, (40, 4), 120),
+        mapping("Space slam", k("Space"), "el-left", "ly-left-paw", Some(lp), "replace", "hold", 15, (70, -40), 120),
+        mapping("Shift tuck", k("ShiftLeft"), "el-left", "ly-left-paw", Some(lp), "replace", "hold", 18, (-46, -18), 120),
         mapping("Right paw click", json!({ "type": "mouse", "button": "left" }), "el-mouse", "ly-paw", Some("sample-rp-click-day"), "replace", "hold", 10, (0, 0), 120),
         mapping("Right paw right-click", json!({ "type": "mouse", "button": "right" }), "el-mouse", "ly-paw", Some("sample-rp-click-day"), "replace", "hold", 10, (8, 0), 120),
         mapping("Left button glow", json!({ "type": "mouse", "button": "left" }), "el-mouse", "ly-mouse", Some("sample-mouse-left"), "overlay", "hold", 10, (0, 0), 120),
@@ -132,18 +134,18 @@ pub fn sample_preset() -> Value {
         "viewTransition": { "type": "fade", "ms": 250 },
         // The mouse and the right paw are separate trees, so the paw can later
         // leave the mouse (device routing) while the mouse stays put.
-        "components": [
+        "components": across_the_desk(vec![
             comp("el-keyboard", "Keyboard", "group", None, 390.0, 420.0, None, false),
             comp("ly-keyboard", "Keyboard art", "sprite", Some("el-keyboard"), 0.0, 0.0, Some("sample-keyboard"), false),
             comp("el-mouse", "Mouse", "group", None, 800.0, 380.0, None, true),
             comp("ly-mouse", "Mouse body", "sprite", Some("el-mouse"), 0.0, 0.0, Some("sample-mouse-body"), false),
             comp("el-rpaw", "Right paw", "group", None, 800.0, 380.0, None, true),
             comp("ly-paw", "Paw", "sprite", Some("el-rpaw"), 0.0, 0.0, Some("sample-rp-idle-day"), false),
-            comp("el-left", "Left paw", "group", None, 300.0, 250.0, None, false),
+            comp("el-left", "Left paw", "group", None, 240.0, 310.0, None, false),
             comp("ly-left-paw", "Paw", "sprite", Some("el-left"), 0.0, 0.0, Some("sample-lp-idle-day"), false),
             comp("el-fx", "Effects", "group", None, 520.0, 150.0, None, false),
             comp("ly-fx", "Sparkle", "sprite", Some("el-fx"), 0.0, 0.0, None, false),
-        ],
+        ]),
         "groups": [
             { "id": "grp-left", "name": "Left-hand keys", "color": "#7C6CF2", "keys": left_keys },
             { "id": "grp-right", "name": "Right-hand keys", "color": "#FFB86B", "keys": right_keys },
@@ -153,6 +155,21 @@ pub fn sample_preset() -> Value {
         "mouse": { "clickMs": 120, "scrollMs": 260, "idleMs": 300, "smoothing": 0.3, "sensitivity": 1, "deadzone": 0.01,
                    "bounds": { "auto": true, "x": 0, "y": 0, "w": 1920, "h": 1080 } },
     })
+}
+
+/// The sample faces you across the desk (paws from the top, mirrored like a
+/// webcam): the keyboard and mouse art are drawn as seen from your chair, so
+/// they are flipped top ↔ bottom (space bar and mouse buttons towards the
+/// viewer), and pushing the mouse away from you moves it down the screen.
+fn across_the_desk(mut components: Vec<Value>) -> Vec<Value> {
+    for c in components.iter_mut() {
+        match c["id"].as_str() {
+            Some("ly-keyboard") | Some("ly-mouse") => c["artFlipY"] = json!(true),
+            Some("el-mouse") | Some("el-rpaw") => c["follow"]["invertY"] = json!(true),
+            _ => {}
+        }
+    }
+    components
 }
 
 pub fn blank_preset(name: &str) -> Value {
@@ -170,4 +187,27 @@ pub fn blank_preset(name: &str) -> Value {
         "mouse": { "clickMs": 120, "scrollMs": 260, "idleMs": 300, "smoothing": 0.3, "sensitivity": 1, "deadzone": 0.01,
                    "bounds": { "auto": true, "x": 0, "y": 0, "w": 1920, "h": 1080 } },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn find<'a>(list: &'a Value, id: &str) -> &'a Value {
+        list.as_array().unwrap().iter().find(|c| c["id"] == id).unwrap()
+    }
+
+    #[test]
+    fn sample_faces_across_the_desk() {
+        let p = sample_preset();
+        let comps = &p["components"];
+        assert_eq!(find(comps, "ly-keyboard")["artFlipY"], json!(true));
+        assert_eq!(find(comps, "ly-mouse")["artFlipY"], json!(true));
+        assert_eq!(find(comps, "el-mouse")["follow"]["invertY"], json!(true));
+        assert_eq!(find(comps, "el-rpaw")["follow"]["invertY"], json!(true));
+        assert_eq!(find(comps, "ly-paw")["artFlipY"], Value::Null); // paw art is already drawn from the top
+        let reach = |name: &str| p["mappings"].as_array().unwrap().iter().find(|m| m["name"] == name).unwrap()["offsetY"].as_i64().unwrap();
+        assert!(reach("W reach") > 0, "W is further from the arms: down the screen");
+        assert!(reach("Space slam") < 0, "the space bar is nearest the arms: up the screen");
+    }
 }

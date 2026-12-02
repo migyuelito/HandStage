@@ -2,7 +2,7 @@ import { useState } from "react";
 import { generateKeyboard, generateMouse, generateTablet, type MouseOptions, type TabletOptions } from "../../shared/devices";
 import { keyLabel } from "../../shared/keys";
 import { normalizeLabel } from "../../shared/schema";
-import { PEN_BUTTONS, type Component, type DeviceBind, type PenState, type Preset } from "../../shared/types";
+import { PEN_BUTTONS, type Component, type DeviceBind, type Facing, type PenState, type Preset } from "../../shared/types";
 import { useStore } from "../store";
 import { AssetPicker } from "./AssetPicker";
 import { Field, KeyCapture, Modal, NumberInput, Select, Toggle } from "./ui";
@@ -142,15 +142,17 @@ export function LabelSection({ c, set }: { c: Component; set: Set }) {
 export function TabletModal({ onClose, commit }: { onClose: () => void; commit: (fn: (p: Preset) => void) => void }) {
   const [w, setW] = useState(260), [h, setH] = useState(160), [buttons, setButtons] = useState(2);
   const [art, setArt] = useState<NonNullable<TabletOptions["art"]>>({});
+  const [facing, setFacing] = useState<Facing>("across");
   return (
     <Modal title="Build a drawing tablet" onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={() => { commit((p) => { generateTablet(p, { width: w, height: h, buttons, art }); }); onClose(); }}>Build tablet</button></>}>
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={() => { commit((p) => { generateTablet(p, { width: w, height: h, buttons, art, facing }); }); onClose(); }}>Build tablet</button></>}>
       <p className="hint">Creates a tablet group: body, a drawing area that lights up while the pen is near, express keys, and a stylus that follows your pen across the area, leans with its tilt and dips with pressure. The nib lights up while drawing; the side button has its own part. Attach your hand art to the “Stylus” part so the hand moves with the pen. Parts without art get placeholders.</p>
       <div className="grid3">
         <Field label="Drawing area width"><NumberInput value={w} min={40} max={2000} suffix="px" onChange={setW} /></Field>
         <Field label="Drawing area height"><NumberInput value={h} min={40} max={2000} suffix="px" onChange={setH} /></Field>
         <Field label="Express keys"><NumberInput value={buttons} min={0} max={8} onChange={(v) => setButtons(Math.round(v))} /></Field>
       </div>
+      <FacingField value={facing} onChange={setFacing} />
       <div className="grid3">
         <Field label="Tablet art"><AssetPicker value={art.body ?? null} onChange={(id) => setArt((a) => ({ ...a, body: id }))} noneLabel="Placeholder" /></Field>
         <Field label="Pen art" hint="Drawn with its bottom at the nib"><AssetPicker value={art.pen ?? null} onChange={(id) => setArt((a) => ({ ...a, pen: id }))} noneLabel="Placeholder" /></Field>
@@ -168,11 +170,12 @@ export function KeyboardModal({ onClose, commit }: { onClose: () => void; commit
   const [unit, setUnit] = useState(38), [gap, setGap] = useState(4);
   const [cap, setCap] = useState<string | null>(null), [pressed, setPressed] = useState<string | null>(null), [body, setBody] = useState<string | null>(null);
   const [labels, setLabels] = useState(true);
+  const [facing, setFacing] = useState<Facing>("across");
   if (!preset) return null;
   const subset = preset.groups.find((g) => g.id === only)?.keys;
   return (
     <Modal title="Build a keyboard from individual keys" onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={() => { commit((p) => { generateKeyboard(p, library, { sections: { main, nav, numpad }, onlyKeys: subset, unit, gap, keycapAssetId: cap, pressedAssetId: pressed, bodyAssetId: body, labels }); }); onClose(); }}>Build keyboard</button></>}>
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={() => { commit((p) => { generateKeyboard(p, library, { sections: { main, nav, numpad }, onlyKeys: subset, unit, gap, keycapAssetId: cap, pressedAssetId: pressed, bodyAssetId: body, labels, facing }); }); onClose(); }}>Build keyboard</button></>}>
       <p className="hint">Creates one part per physical key, each bound to its key with a built-in press animation. Every key can be restyled, moved, re-bound or deleted afterwards. A single keyboard image keeps working too — this is optional.</p>
       <div className="row gap wrap">
         <Toggle label="Main block" checked={main} onChange={setMain} />
@@ -186,6 +189,7 @@ export function KeyboardModal({ onClose, commit }: { onClose: () => void; commit
         <Field label="Key size"><NumberInput value={unit} min={10} max={200} suffix="px" onChange={setUnit} /></Field>
         <Field label="Gap"><NumberInput value={gap} min={0} max={50} suffix="px" onChange={setGap} /></Field>
       </div>
+      <FacingField value={facing} onChange={setFacing} hint="Across the desk puts the space bar at the top, towards your arms." />
       <div className="grid3">
         <Field label="Keycap art" hint="Stretched to each key; none = drawn keycaps"><AssetPicker value={cap} onChange={setCap} noneLabel="Drawn keycaps" /></Field>
         <Field label="Pressed keycap art" hint="Optional; else keys sink when pressed"><AssetPicker value={pressed} onChange={setPressed} noneLabel="Sink & shrink" /></Field>
@@ -207,13 +211,27 @@ const MOUSE_PARTS: { key: keyof NonNullable<MouseOptions["art"]>; label: string;
   { key: "lighting", label: "Lighting", hint: "shown while any button is held" },
 ];
 
+/** Which way a generated device faces (see Facing). Shared by the device builders and the hand template. */
+export function FacingField({ value, onChange, hint }: { value: Facing; onChange: (v: Facing) => void; hint?: string }) {
+  return (
+    <Field label="Faces" hint={hint ?? "Match your hands: across the desk = arms come in from the top (like the sample)."}>
+      <Select value={value} onChange={onChange} options={[
+        { value: "across", label: "Across the desk (viewer faces you, mirrored like a webcam)" },
+        { value: "behind", label: "Over the shoulder (viewer sees what you see)" },
+      ]} />
+    </Field>
+  );
+}
+
 /** Dialog: build a mouse from independent bound parts. */
 export function MouseModal({ onClose, commit }: { onClose: () => void; commit: (fn: (p: Preset) => void) => void }) {
   const [art, setArt] = useState<NonNullable<MouseOptions["art"]>>({});
+  const [facing, setFacing] = useState<Facing>("across");
   return (
     <Modal title="Build a mouse from parts" onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={() => { commit((p) => { generateMouse(p, { art }); }); onClose(); }}>Build mouse</button></>}>
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={() => { commit((p) => { generateMouse(p, { art, facing }); }); onClose(); }}>Build mouse</button></>}>
       <p className="hint">Creates a mouse group with a body and parts bound to each button, the wheel, the side buttons and lighting. Button art appears over the body while pressed (glows). Parts without art get a small labelled placeholder you can replace later. The mouse is independent of any hand.</p>
+      <FacingField value={facing} onChange={setFacing} hint="Draw mouse art as seen from your chair (buttons up); across the desk flips it so the buttons face the viewer." />
       <div className="grid2">
         {MOUSE_PARTS.map((m) => (
           <Field key={m.key} label={m.label} hint={m.hint}>

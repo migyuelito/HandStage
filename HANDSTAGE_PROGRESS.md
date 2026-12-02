@@ -1,11 +1,25 @@
 # HandStage — Progress
 
-Last updated: 2026-12-01 · **Refinement round, R2 (Anchor system): complete, awaiting review.** Phase 8 approved and committed (`4de1f32`), released as v1.0.0.
+Last updated: 2026-12-01 · **Refinement round, R3 (Orientation and transforms): complete, awaiting review.** R2 approved and committed (`1470e9c`).
 
 ## Refinement round (feedback on 1.0)
 R1 investigation → R2 anchors → R3 orientation and transforms → R4 directional controls → R5 multiple device bindings → R6 integration testing. Root causes and the plan are in `HANDSTAGE_ROADMAP.md` → "Refinement round".
 
-### R2 — Anchor system ✅
+### R3 — Orientation and transforms ✅
+| Item | Where | Verified by |
+|---|---|---|
+| Image-only orientation per part: **Image rotation** and **flip left↔right / upside down**, around the image's own centre. Children, attachment points, anchors, routing and motion ignore it; it applies to every image the part shows (pressed art, glows, art-set swaps); labels turn with it but are never mirrored (D-020) | `types.ts`, `schema.ts`, `rig.ts` (`cssTransform`, `artScreenRotation`), `renderer.ts`, Rig Editor → Properties | unit tests + browser |
+| "Mirror horizontally" is now explained as mirroring the part *and* its children (rig), next to the image-only flips | `Layout.tsx` | browser |
+| Rig Editor preview keeps routed hands at their Rig Editor pose (art and selection box line up); an anchor-pin preview still moves them; cursor follow treats them as home | `engine.handPose/handAway(…, holdAtRest)`, `Renderer.holdHands` | unit test + browser |
+| Fix (pre-existing): editor boxes lagged one render behind property edits (pivot, art); they now use the editor's own rig | `renderer.componentBox(id, worlds, rig)` | browser |
+| Default view **across the desk** (D-021), with an **over the shoulder** option: keyboard builder puts the space bar at the top; mouse builder puts the buttons at the bottom (and flips buttons-up art); tablet builder inverts the stylus's vertical follow | `devices.ts`, `FacingField` in the builders | unit tests + browser |
+| Hand template: **Right / Left** hand (left = mirrored right) and **Faces** (across the desk = fingers point at the viewer) | `poses.addHandTemplate`, PoseEditor | unit test + browser |
+| Sample preset faces across the desk: keyboard and mouse art flipped upside down (space bar and buttons towards the viewer), mouse follow inverted vertically, left paw rests over A/S/D, reach movements reversed vertically (W reaches down a row, Space reaches up) | `src-tauri/src/sample.rs` | Rust unit test + browser (idle, W, Space + click) |
+| Transform propagation checked against matrix composition (rotated, scaled, mirrored parents, attachment points) | `orientation.test.ts` | unit test |
+
+**R3 notes:** your own Sample Paws preset is unchanged: the new sample only applies to new installs or after **Settings → Reset to defaults** (which backs up everything first). Your keyboard art is turned 180°, which also swaps left and right; for the across-the-desk view, set its rotation back to 0 and use **flip upside down** instead (and flip the mouse art, and invert the mouse's vertical follow). Over-the-shoulder builders and templates are one dropdown away.
+
+### R2 — Anchor system ✅ (approved, `1470e9c`)
 | Item | Where | Verified by |
 |---|---|---|
 | Anchors are placed relative to a target: the hand's own Rig Editor position (`rest`), a part or one of its attachment points (`part`, offsets in the part's own space), or the canvas; rotation/scale are relative to the hand's Rig Editor pose (D-019) | `types.ts` (`Anchor`), `hands.ts` (`anchorPoint`, `anchorPoses`) | unit tests |
@@ -184,7 +198,7 @@ Rig export extras (P7).
 None found. All 30 pre-existing tests pass unchanged in meaning (engine tests were ported to component ids). The renderer comparison against the previous commit matched to the pixel, and hotkeys, overlay connection and live config work end to end.
 
 ## Testing status
-132 TypeScript tests (engine 19, rig 15, rig operations 7, views 7, poses 9, hands 19, devices 12, clips 14, rig health 4, pen 10, anchors 16) · 25 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
+141 TypeScript tests (engine 19, rig 15, rig operations 7, views 7, poses 9, hands 19, devices 12, clips 14, rig health 4, pen 10, anchors 16, orientation 9) · 26 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
 
 ## Known limitations (new this phase)
 Transforms compose without shear; attachment points carry position only (no rotation); art-less groups show their canvas box only when selected. Full list in docs/LIMITATIONS.md.

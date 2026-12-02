@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Plus, Copy, Trash2, Pencil, Check, X, Hand, PenLine } from "lucide-react";
 import { addHandTemplate, addPenGripPoses, applyPoseToLayout, capturePose, deletePose, duplicatePose, restoreHome, updatePose } from "../../shared/poses";
 import { componentPath, indexRig } from "../../shared/rig";
-import type { Preset } from "../../shared/types";
+import type { Facing, Preset } from "../../shared/types";
+import { FacingField } from "./DeviceTools";
 import { useStore } from "../store";
 import { AssetPicker } from "./AssetPicker";
 import { Card, ConfirmButton, Empty, Field, Modal, NumberInput, Select, Toggle } from "./ui";
@@ -87,7 +88,7 @@ export function PoseEditor({ commit, editing, setEditing }: { commit: (fn: (p: P
         toast(n ? `Added “pen grip” and “pen pressing” poses (${n} joints) with pen mappings` : "No finger joints named like “Index 1”, “Index 2”… under that part. Build it with the hand template, or capture your own poses.", n ? "success" : "info");
         setGripModal(false);
       }} />}
-      {handModal && <HandTemplateModal onClose={() => setHandModal(false)} onCreate={(fingers, joints) => { commit((p) => { addHandTemplate(p, { fingers, joints }); }); setHandModal(false); }} />}
+      {handModal && <HandTemplateModal onClose={() => setHandModal(false)} onCreate={(opts) => { commit((p) => { addHandTemplate(p, opts); }); setHandModal(false); }} />}
     </Card>
   );
 }
@@ -103,15 +104,19 @@ function PenGripModal({ preset, onClose, onCreate }: { preset: Preset; onClose: 
   );
 }
 
-function HandTemplateModal({ onClose, onCreate }: { onClose: () => void; onCreate: (fingers: number, joints: number) => void }) {
+function HandTemplateModal({ onClose, onCreate }: { onClose: () => void; onCreate: (opts: { fingers: number; joints: number; side: "left" | "right"; facing: Facing }) => void }) {
   const [fingers, setFingers] = useState(5);
   const [joints, setJoints] = useState(3);
+  const [side, setSide] = useState<"left" | "right">("right");
+  const [facing, setFacing] = useState<Facing>("across");
   return (
-    <Modal title="Add a hand template" onClose={onClose} footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={() => onCreate(fingers, joints)}>Add hand</button></>}>
+    <Modal title="Add a hand template" onClose={onClose} footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={() => onCreate({ fingers, joints, side, facing })}>Add hand</button></>}>
       <p className="hint">Creates a hand group with a palm and fingers made of chained joints. Each joint rotates around its base and attaches to the tip of the one before it, so bending one joint swings the rest of the finger. Parts start without artwork — assign yours to each part. Using a single hand image instead is fine too; this is optional.</p>
       <div className="grid2">
         <label className="field"><span className="field-label">Fingers</span><NumberInput value={fingers} min={1} max={5} onChange={(v) => setFingers(Math.round(v))} /></label>
         <label className="field"><span className="field-label">Joints per finger</span><NumberInput value={joints} min={1} max={4} onChange={(v) => setJoints(Math.round(v))} /></label>
+        <Field label="Hand" hint="A left hand is the right hand mirrored, so poses work on both"><Select value={side} onChange={setSide} options={[{ value: "right", label: "Right hand" }, { value: "left", label: "Left hand" }]} /></Field>
+        <FacingField value={facing} onChange={setFacing} hint="Across the desk: fingers point at the viewer (like the sample paws)." />
       </div>
     </Modal>
   );

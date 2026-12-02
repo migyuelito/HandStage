@@ -93,7 +93,8 @@ Four issues found while testing 1.0. Done in small phases, each tested and appro
 **R2 · Anchor system ✅** (2026-12-01). Anchors relative to the hand's own position, a part / attachment point, or the canvas; lossless schema v3 migration; automatic placement + reset; numeric editing; draggable pins in the Rig Editor (D-019).
 *Acceptance:* old anchors resolve to identical poses; anchors follow their part, ignore art swaps and canvas size; pins land where dropped under any target transform; a deleted target falls back and is repaired.
 
-**R3 · Orientation and transforms ⬜.** Art-only rotation/flip per part; routed hands keep their Rig Editor rotation; editor preview holds routed hands at rest; hand convention (fingers forward, left = mirrored right) and a consistent sample camera view (needs the user's choice).
+**R3 · Orientation and transforms ✅** (2026-12-01). Image-only rotation/flip per part (D-020); routed hands keep their Rig Editor rotation (R2) and stay at rest in the Rig Editor preview; default view **across the desk** chosen by the user (D-021) for the sample, the keyboard/mouse/tablet builders and the hand template (Right/Left, left = mirrored right), with an over-the-shoulder option.
+*Acceptance:* image turns never move children or anchors; editor boxes match turned art; routed hands hold still in the editor; the sample's keyboard, mouse, follow and reach movements agree with arms coming in from the top; transforms match matrix composition.
 
 **R4 · Directional controls ⬜.** Tree lists front-most first so ↑ moves up and draws on top; arrow nudges move in screen space under any parent.
 

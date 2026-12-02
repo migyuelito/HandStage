@@ -111,7 +111,7 @@ describe("drawing tablet rig", () => {
     const p = normalizePreset({ id: "p", name: "t" });
     const hand = addHandTemplate(p, { fingers: 5, joints: 3 });
     expect(addPenGripPoses(p, hand)).toBeGreaterThan(10);
-    expect(p.poses.map((x) => x.name)).toEqual(["Hand: pen grip", "Hand: pen pressing"]);
+    expect(p.poses.map((x) => x.name)).toEqual(["Right hand: pen grip", "Right hand: pen pressing"]);
     const index2 = p.components.find((c) => c.name === "Index 2")!.id;
     const e = new Engine();
     e.setPreset(p, LIB, 0);

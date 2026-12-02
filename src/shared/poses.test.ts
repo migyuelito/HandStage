@@ -122,7 +122,7 @@ describe("pose editing workflow", () => {
 
   it("hand template chains joints through attachment points", () => {
     const p = normalizePreset({ id: "h", name: "h", canvas: { width: 1000, height: 600 } });
-    const hand = addHandTemplate(p, { fingers: 5, joints: 3 });
+    const hand = addHandTemplate(p, { fingers: 5, joints: 3, facing: "behind" }); // unmirrored: fingers point up
     expect(p.components.length).toBe(1 + 1 + 15);
     const idx = indexRig(p.components);
     const index1 = p.components.find((c) => c.name === "Index 1")!;

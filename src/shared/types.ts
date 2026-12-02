@@ -130,6 +130,16 @@ export interface PressState {
   priority: number;
 }
 
+/**
+ * Which way generated rigs face (the camera convention).
+ * across: the viewer faces you across the desk, mirrored like a webcam: your
+ *   arms come in from the top, your left hand is on the left, the space bar
+ *   and the mouse buttons point at the viewer (bottom of the screen).
+ * behind: seen over your shoulder: arms come in from the bottom, the space bar
+ *   and the mouse buttons point away (top of the screen).
+ */
+export type Facing = "across" | "behind";
+
 /** Text drawn on a part (key legends). "keycap" also draws a simple key shape when the part has no art. */
 export interface PartLabel {
   text: string;
@@ -166,6 +176,16 @@ export interface Component {
   /** Rotation / scale origin, px from the artwork centre in local space. */
   pivotX: number;
   pivotY: number;
+  /**
+   * How the image itself is turned / flipped around its own centre. Only the
+   * drawing changes: children, attachment points, anchors, routing and motion
+   * keep using the part's own transform, so art drawn in any orientation can
+   * be fixed here without touching the rig. Applies to every image the part
+   * shows (pressed art, overlays, art-set swaps).
+   */
+  artRotation: number;
+  artFlipX: boolean;
+  artFlipY: boolean;
   inherit: Inherit;
   attachPoints: AttachPoint[];
   home: { x: number; y: number; rotation: number; scaleX: number; scaleY: number };

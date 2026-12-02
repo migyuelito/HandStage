@@ -6,7 +6,7 @@
 import { KEYBOARD_ROWS, NAV_ROWS, NUMPAD_ROWS, keyLabel, type VKey } from "./keys";
 import { addComponent } from "./rigOps";
 import { normalizeLabel, normalizePress } from "./schema";
-import type { Library, Preset } from "./types";
+import type { Facing, Library, Preset } from "./types";
 
 export interface KeyboardOptions {
   name?: string;
@@ -22,6 +22,8 @@ export interface KeyboardOptions {
   pressedAssetId?: string | null;
   bodyAssetId?: string | null;
   labels?: boolean;
+  /** Default "across": space bar at the top (towards your arms). */
+  facing?: Facing;
 }
 
 interface Placed { code: string; x: number; y: number; w: number; h: number }
@@ -65,16 +67,18 @@ export function generateKeyboard(p: Preset, lib: Library, opts: KeyboardOptions 
   const minX = Math.min(...placed.map((k) => k.x - k.w / 2)), maxX = Math.max(...placed.map((k) => k.x + k.w / 2));
   const minY = Math.min(...placed.map((k) => k.y - k.h / 2)), maxY = Math.max(...placed.map((k) => k.y + k.h / 2));
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  // across the desk: rows mirrored top ↔ bottom, left stays left (like a webcam)
+  const fy = (opts.facing ?? "across") === "across" ? -1 : 1;
 
   const group = addComponent(p, { name: opts.name ?? "Keyboard", type: "keyboard", x: opts.x ?? Math.round(p.canvas.width / 2), y: opts.y ?? Math.round(p.canvas.height / 2) });
-  if (opts.bodyAssetId) addComponent(p, { name: "Keyboard body", type: "keyboard body", parentId: group.id, assetId: opts.bodyAssetId });
+  if (opts.bodyAssetId) addComponent(p, { name: "Keyboard body", type: "keyboard body", parentId: group.id, assetId: opts.bodyAssetId, artFlipY: fy < 0 });
   const cap = opts.keycapAssetId ? lib.assets.find((a) => a.id === opts.keycapAssetId) : undefined;
   for (const k of placed) {
     // keycap art is stretched to the key's size; with no art the label draws a keycap
     const sx = cap?.width ? k.w / cap.width : 1, sy = cap?.height ? k.h / cap.height : 1;
     addComponent(p, {
       name: keyLabel(k.code), type: "key", parentId: group.id,
-      x: Math.round((k.x - cx) * 10) / 10, y: Math.round((k.y - cy) * 10) / 10,
+      x: Math.round((k.x - cx) * 10) / 10, y: Math.round(fy * (k.y - cy) * 10) / 10 || 0,
       assetId: opts.keycapAssetId ?? null, scaleX: sx, scaleY: sy,
       bind: { kind: "key", code: k.code },
       press: normalizePress(opts.pressedAssetId
@@ -99,6 +103,8 @@ export interface TabletOptions {
   /** Express keys to create (bound to tablet1…tabletN). */
   buttons?: number;
   art?: Partial<Record<"body" | "pen" | "nib", string | null>>;
+  /** Default "across": moving the pen away from you moves the stylus down the screen. */
+  facing?: Facing;
 }
 
 /**
@@ -132,7 +138,7 @@ export function generateTablet(p: Preset, opts: TabletOptions = {}): { group: st
   // the stylus origin is the nib: it follows the pen across the drawing area
   const stylus = addComponent(p, {
     name: "Stylus", type: "stylus", parentId: group.id,
-    follow: { enabled: true, source: "pen", rangeX: w / 2, rangeY: h / 2, rotate: 0, invertX: false, invertY: false, tilt: 0.5, pressure: 3 },
+    follow: { enabled: true, source: "pen", rangeX: w / 2, rangeY: h / 2, rotate: 0, invertX: false, invertY: (opts.facing ?? "across") === "across", tilt: 0.5, pressure: 3 },
   });
   const pen = addComponent(p, {
     name: "Pen", type: "pen", parentId: stylus.id, assetId: art.pen ?? null, rotation: 20,
@@ -162,13 +168,16 @@ export interface MouseOptions {
   y?: number;
   /** Art per part (all optional). Buttons/wheel/lighting art is shown while pressed (as a glow over the body). */
   art?: Partial<Record<"body" | "left" | "right" | "middle" | "wheel" | "x1" | "x2" | "lighting", string | null>>;
+  /** Default "across": buttons at the bottom (towards the viewer); art drawn buttons-up is flipped to match. */
+  facing?: Facing;
 }
 
 /** Creates a mouse group: body + bound buttons, wheel, side buttons and lighting. Returns the group id. */
 export function generateMouse(p: Preset, opts: MouseOptions = {}): string {
   const art = opts.art ?? {};
+  const across = (opts.facing ?? "across") === "across";
   const group = addComponent(p, { name: opts.name ?? "Mouse", type: "mouse", x: opts.x ?? Math.round(p.canvas.width * 0.8), y: opts.y ?? Math.round(p.canvas.height * 0.6) });
-  addComponent(p, { name: "Mouse body", type: "mouse body", parentId: group.id, assetId: art.body ?? null, label: art.body ? null : normalizeLabel({ text: "", style: "keycap", width: 110, height: 170 }) });
+  addComponent(p, { name: "Mouse body", type: "mouse body", parentId: group.id, assetId: art.body ?? null, artFlipY: across && !!art.body, label: art.body ? null : normalizeLabel({ text: "", style: "keycap", width: 110, height: 170 }) });
   const parts: [string, string, number, number, { kind: "mouse"; button: "left" | "right" | "middle" | "x1" | "x2" | "any" } | { kind: "wheel"; dir: "any" }, string][] = [
     ["Left button", "left", -26, -50, { kind: "mouse", button: "left" }, "L"],
     ["Right button", "right", 26, -50, { kind: "mouse", button: "right" }, "R"],
@@ -181,7 +190,8 @@ export function generateMouse(p: Preset, opts: MouseOptions = {}): string {
   for (const [name, key, x, y, bind, glyph] of parts) {
     const a = art[key as keyof typeof art] ?? null;
     addComponent(p, {
-      name, type: key === "lighting" ? "mouse lighting" : key === "wheel" ? "scroll wheel" : "mouse button", parentId: group.id, x: a ? 0 : x, y: a ? 0 : y,
+      name, type: key === "lighting" ? "mouse lighting" : key === "wheel" ? "scroll wheel" : "mouse button", parentId: group.id, x: a ? 0 : x, y: a ? 0 : across ? -y : y,
+      artFlipY: across && !!a,
       bind,
       // with art: idle shows nothing, the art appears (as an overlay) while pressed;
       // without art: a small labelled placeholder that lights up when pressed

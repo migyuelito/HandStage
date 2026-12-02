@@ -14,7 +14,7 @@
 //   timed states, cursor smoothing). When idle, the overlay costs ~0% CPU.
 
 import { Engine } from "./engine";
-import { computeWorlds, cssTransform, EASE, indexRig, localToCanvas, NO_DELTA, worldOf, type Delta, type RigIndex, type World } from "./rig";
+import { artScreenRotation, computeWorlds, cssTransform, EASE, indexRig, localToCanvas, NO_DELTA, worldOf, type Delta, type RigIndex, type World } from "./rig";
 import type { Asset, Component, InputEvent, Library, LiveSettings, Preset, ScreenRect } from "./types";
 
 export interface RendererOptions {
@@ -188,6 +188,8 @@ export class Renderer {
   assets = new Map<string, Asset>();
   live: LiveSettings = { ...this.engine.live };
   screen: ScreenRect = { x: 0, y: 0, w: 1920, h: 1080 };
+  /** Rig Editor: routed hands stay at their Rig Editor pose (except an anchor preview). */
+  holdHands = false;
   stage: HTMLDivElement;
   rig: RigIndex = indexRig([]);
   private views = new Map<string, ComponentView>();
@@ -352,7 +354,7 @@ export class Renderer {
       // cursor follow (in parent space)
       let fRot = 0;
       const byPen = c.follow.source === "pen";
-      if (c.follow.enabled && (byPen || (this.live.mouseMoveEnabled && !this.engine.handAway(c.id)))) {
+      if (c.follow.enabled && (byPen || (this.live.mouseMoveEnabled && !this.engine.handAway(c.id, this.holdHands)))) {
         // pen: track the pen while it is near the tablet, glide back to rest when it leaves
         const src = byPen ? (penNow.near ? pen : { x: 0, y: 0 }) : cursor;
         const gx = src.x * c.follow.rangeX * (c.follow.invertX ? -1 : 1);
@@ -366,7 +368,7 @@ export class Renderer {
       }
 
       // A routed hand's root takes its position from the hand state machine.
-      const hp = this.engine.handPose(c.id);
+      const hp = this.engine.handPose(c.id, this.holdHands);
       const cc = hp ? { ...c, x: hp.x, y: hp.y, rotation: hp.rotation, scaleX: hp.scaleX, scaleY: hp.scaleY } : c;
       // animation clips add their motion on top (children follow); opacity multiplies down the tree
       const cd = this.engine.clipDelta(c.id);
@@ -378,7 +380,7 @@ export class Renderer {
       worlds.set(c.id, w);
 
       v.base.setAsset(cd?.assetId !== undefined ? this.engine.swap(cd.assetId) : res.base.assetId, res.base.start, res.base.loop, now);
-      v.base.place(cssTransform(w, c.pivotX, c.pivotY), cd?.assetId !== undefined ? cd.assetId !== null : res.base.visible, w.opacity, i * 3);
+      v.base.place(cssTransform(w, c.pivotX, c.pivotY, undefined, c), cd?.assetId !== undefined ? cd.assetId !== null : res.base.visible, w.opacity, i * 3);
       this.placeLabel(c, v, w, i * 3 + 2, now);
       if (v.base.tick(now)) more = true;
 
@@ -392,7 +394,7 @@ export class Renderer {
           v.overlays.set(o.key, s);
         }
         s.setAsset(o.assetId, o.start, o.loop, now);
-        s.place(cssTransform(w, c.pivotX, c.pivotY, { dx: o.offsetX, dy: o.offsetY, rotation: o.rotate, scale: o.scale }), o.visible, w.opacity, i * 3 + 1, o.transitionMs, o.easing);
+        s.place(cssTransform(w, c.pivotX, c.pivotY, { dx: o.offsetX, dy: o.offsetY, rotation: o.rotate, scale: o.scale }, c), o.visible, w.opacity, i * 3 + 1, o.transitionMs, o.easing);
         if (o.visible && s.tick(now)) more = true;
       }
       for (const [k, s] of v.overlays) if (!seen.has(k)) { s.destroy(); v.overlays.delete(k); }
@@ -432,7 +434,8 @@ export class Renderer {
     }
     const ctr = localToCanvas(w, -c.pivotX, -c.pivotY);
     const u = Math.min(Math.abs(w.scaleX), Math.abs(w.scaleY));
-    const tf = `translate(${ctr.x}px,${ctr.y}px) rotate(${w.rotation}deg) scale(${u}) translate(-50%,-50%)`;
+    // labels turn with the art but are never mirrored (text stays readable)
+    const tf = `translate(${ctr.x}px,${ctr.y}px) rotate(${artScreenRotation(w, c)}deg) scale(${u}) translate(-50%,-50%)`;
     if (tf !== v.labelTf) { v.labelTf = tf; v.label.style.transform = tf; }
     v.label.style.visibility = w.visible ? "visible" : "hidden";
     v.label.style.opacity = String(w.opacity);
@@ -462,23 +465,23 @@ export class Renderer {
    * Editor box for a component in canvas space: centre, size and rotation of
    * its artwork, or the axis-aligned bounds of its descendants for art-less groups.
    */
-  componentBox(id: string, worlds = this.restWorlds()): { cx: number; cy: number; w: number; h: number; rotation: number } | null {
-    const c = this.rig.byId.get(id);
+  componentBox(id: string, worlds = this.restWorlds(), rig = this.rig): { cx: number; cy: number; w: number; h: number; rotation: number } | null {
+    const c = rig.byId.get(id); // the editor passes its own (newer) rig: this.rig updates a render later
     const w = worlds.get(id);
     if (!c || !w) return null;
     const { w: aw, h: ah } = assetSize(c.assetId ? this.assets.get(c.assetId) : undefined);
     if (!c.assetId && c.label?.style === "keycap") {
       const ctr = localToCanvas(w, -c.pivotX, -c.pivotY);
       const u = Math.min(Math.abs(w.scaleX), Math.abs(w.scaleY));
-      return { cx: ctr.x, cy: ctr.y, w: c.label.width * u, h: c.label.height * u, rotation: w.rotation };
+      return { cx: ctr.x, cy: ctr.y, w: c.label.width * u, h: c.label.height * u, rotation: artScreenRotation(w, c) };
     }
     if (c.assetId) {
       const ctr = localToCanvas(w, -c.pivotX, -c.pivotY);
-      return { cx: ctr.x, cy: ctr.y, w: (aw || 100) * Math.abs(w.scaleX), h: (ah || 100) * Math.abs(w.scaleY), rotation: w.rotation };
+      return { cx: ctr.x, cy: ctr.y, w: (aw || 100) * Math.abs(w.scaleX), h: (ah || 100) * Math.abs(w.scaleY), rotation: artScreenRotation(w, c) };
     }
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const child of this.rig.children.get(id) ?? []) {
-      const b = this.componentBox(child.id, worlds);
+    for (const child of rig.children.get(id) ?? []) {
+      const b = this.componentBox(child.id, worlds, rig);
       if (!b) continue;
       const r = Math.max(b.w, b.h) / 2; // conservative for rotated children
       x0 = Math.min(x0, b.cx - (b.rotation ? r : b.w / 2)); x1 = Math.max(x1, b.cx + (b.rotation ? r : b.w / 2));

@@ -51,6 +51,17 @@ Format: **Decision** · Reasoning · Alternatives · Consequences. Status: *Prop
 - **Alternatives:** implement routing as high-priority mappings with offsets (no memory of where the hand is, no interruption handling).
 - **Consequences:** `Engine` gains a `hands` module and `busy()` accounts for tweens. Every reset path calls `hands.recover()`.
 
+### D-020 · Image orientation is separate from the rig transform · *Accepted, implemented (R3)*
+- **Why:** a part's rotation did two jobs: how its art faces and how the rig is posed. Turning a part to fix its art also turned its children, attachment points and movement directions.
+- **How:** `Component.artRotation`, `artFlipX`, `artFlipY` are applied last in `cssTransform`, around the image's own centre (`translate(-pivot) rotate scale(±1) translate(-50%)`). Nothing in `worldOf`, anchors, attachment points or mappings reads them. Labels turn with the art (`artScreenRotation`, which reverses under a mirrored world) but are never flipped, so text stays readable.
+- **Alternatives:** an orientation per *asset* in the library (every part using an image would agree, but one image used two ways would need a copy); an extra hidden child per part (doubles the tree).
+- **Consequences:** a 90° turn on a part with different X/Y scale skews the image (it is still an exact affine transform) while the editor box stays a rectangle.
+
+### D-021 · Generated rigs face "across the desk" by default · *Accepted (R3, user's choice)*
+- **Convention:** the viewer faces you across the desk, mirrored like a webcam: arms come in from the top, your left hand is on the left, the space bar and mouse buttons point at the viewer, pushing the mouse or pen away from you moves it down the screen. The hand template is a right hand (fingers along local −Y, thumb on −X); left = scale X −1, across = scale Y −1.
+- **Why:** the sample mixed views (paws from the top, keyboard and reach movements as seen from behind), so the paws never matched the devices.
+- **Consequences:** `Facing = "across" | "behind"` on the keyboard, mouse and tablet builders and the hand template; the old layout is "behind". Existing presets are not changed.
+
 ### D-019 · Anchors are placed relative to a target, resolved against the rig at rest · *Accepted, implemented (R2)*
 - **Why:** anchors stored the hand part's absolute local pose with no record of the space it was in. Changing the hand part, its parent or the device layout left them pointing at unrelated places, and the anchor's rotation/scale silently replaced the hand's own.
 - **How:** `Anchor { on: "rest" | "part" | "canvas", partId, pointId, x, y, rotation, scaleX, scaleY }`. "rest" offsets add to the hand part's own X/Y; "part" offsets are in the part's own space from its origin or an attachment point (like a child part); "canvas" is fixed. Rotation adds to, and scale multiplies, the hand part's Rig Editor pose. `anchorPoses` converts them to the hand's parent space with `localFromWorld` using rest worlds, once per config change, so a part bouncing under input never drags the hand. Zero offsets = automatic placement. A missing part falls back to the hand's own position.

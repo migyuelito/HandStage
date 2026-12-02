@@ -421,15 +421,20 @@ export class Engine {
     return !!m && this.isActive(m, now);
   }
 
-    /** Routed pose for a hand's root part (overrides its x/y/rotation/scale), if any. */
-  handPose(componentId: string): HandPose | undefined {
-    for (const h of this.hands.values()) if (h.active && h.def.componentId === componentId) return h.pose;
+  /**
+   * Routed pose for a hand's root part (overrides its x/y/rotation/scale), if any.
+   * `holdAtRest` (Rig Editor): only a hand sent somewhere by hand (an anchor
+   * preview) moves; otherwise it stays at its Rig Editor pose so art and the
+   * selection box line up.
+   */
+  handPose(componentId: string, holdAtRest = false): HandPose | undefined {
+    for (const h of this.hands.values()) if (h.active && h.def.componentId === componentId) return holdAtRest && !h.override ? undefined : h.pose;
     return undefined;
   }
 
   /** Cursor-follow is suppressed for a routed hand that is away from home (e.g. on the keyboard). */
-  handAway(componentId: string): boolean {
-    for (const h of this.hands.values()) if (h.active && h.def.componentId === componentId && !h.atHome) return true;
+  handAway(componentId: string, holdAtRest = false): boolean {
+    for (const h of this.hands.values()) if (h.active && h.def.componentId === componentId && !h.atHome && (!holdAtRest || h.override)) return true;
     return false;
   }
 

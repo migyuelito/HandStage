@@ -7,7 +7,7 @@
 
 import { defaultMapping, uid } from "./schema";
 import { addComponent } from "./rigOps";
-import type { Component, Pose, PoseEntry, Preset } from "./types";
+import type { Component, Facing, Pose, PoseEntry, Preset } from "./types";
 
 const EPS = 1e-6;
 
@@ -123,12 +123,23 @@ export function addPenGripPoses(p: Preset, handId: string): number {
  * rotates around its base, so rotating a joint swings everything after it.
  * Parts have no artwork yet — assign your own in the Rig Editor.
  */
-export function addHandTemplate(p: Preset, opts: { name?: string; fingers?: number; joints?: number; x?: number; y?: number } = {}): string {
+/**
+ * Convention: the template is built as a RIGHT hand seen from its back, fingers
+ * along its local -Y and the thumb on -X. A left hand is the same rig mirrored
+ * (scale X -1), and "across" (the default view, see Facing) mirrors it top ↔
+ * bottom so the fingers point at the viewer. Poses and finger bends stay
+ * correct either way because mirrored parents mirror their children.
+ */
+export function addHandTemplate(p: Preset, opts: { name?: string; fingers?: number; joints?: number; x?: number; y?: number; side?: "left" | "right"; facing?: Facing } = {}): string {
   const fingers = Math.max(1, Math.min(5, opts.fingers ?? 5));
   const joints = Math.max(1, Math.min(4, opts.joints ?? 3));
   const names = ["Thumb", "Index", "Middle", "Ring", "Pinky"].slice(5 - fingers);
   const seg = 40; // joint length in px (placeholder until art is assigned)
-  const hand = addComponent(p, { name: opts.name ?? "Hand", type: "hand", x: opts.x ?? Math.round(p.canvas.width / 2), y: opts.y ?? Math.round(p.canvas.height / 2) });
+  const left = opts.side === "left";
+  const hand = addComponent(p, {
+    name: opts.name ?? (left ? "Left hand" : "Right hand"), type: "hand", x: opts.x ?? Math.round(p.canvas.width / 2), y: opts.y ?? Math.round(p.canvas.height / 2),
+    scaleX: left ? -1 : 1, scaleY: (opts.facing ?? "across") === "across" ? -1 : 1,
+  });
   const spread = 34;
   const palm = addComponent(p, {
     name: "Palm", type: "palm", parentId: hand.id,

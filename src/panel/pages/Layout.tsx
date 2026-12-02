@@ -271,12 +271,12 @@ export function LayoutEditor() {
 
         <div className="col">
           <div className="layout-canvas-wrap">
-            <Preview checker={checker} className="layout-preview" onRenderer={setRenderer}>
+            <Preview checker={checker} className="layout-preview" onRenderer={(r) => { if (r) r.holdHands = true; setRenderer(r); }}>
               <div className="editor-layer" ref={hostRef} onPointerDown={() => { setSelId(null); clearPreviewHands(); }}>
                 <div className="editor-canvas" style={{ width: cw, height: ch, transform: `translate(${ox}px, ${oy}px) scale(${k})`, backgroundSize: guides && grid > 1 ? `${grid}px ${grid}px` : undefined }} data-grid={guides && grid > 1 ? "on" : "off"}>
                   {guides && <><div className="guide v" style={{ left: cw / 2 }} /><div className="guide h" style={{ top: ch / 2 }} /></>}
                   {renderer && boxes.map((c) => {
-                    const b = renderer.componentBox(c.id, worlds);
+                    const b = renderer.componentBox(c.id, worlds, idx);
                     if (!b) return null;
                     const isSel = c.id === selId;
                     const locked = isLocked(preset, c.id);
@@ -368,6 +368,18 @@ function Properties({ c, preset, commitC, upd, center }: {
         <Field label="Parent"><input value={parent?.name ?? "— (top level)"} disabled /></Field>
       </div>
       <Field label="Artwork"><AssetPicker value={c.assetId} onChange={(id) => set((x) => { x.assetId = id; })} noneLabel="None (group / empty part)" /></Field>
+      {(c.assetId || c.label) && (
+        <div className="grid2">
+          <Field label="Image rotation" hint="turns the image only"><NumberInput value={c.artRotation} suffix="°" onChange={(v) => set((x) => { x.artRotation = v; })} /></Field>
+          <div className="field"><span className="field-label">Image orientation</span>
+            <div className="row tight">
+              <button className="icon-btn small" title="Turn the image 90° (the part, its children and its movement stay as they are)" onClick={() => set((x) => { x.artRotation = (((x.artRotation + 90) % 360) + 360) % 360; })}>↻</button>
+              <button className={`icon-btn small ${c.artFlipX ? "on" : ""}`} title="Flip the image left ↔ right (image only)" onClick={() => set((x) => { x.artFlipX = !x.artFlipX; })}>⇋</button>
+              <button className={`icon-btn small ${c.artFlipY ? "on" : ""}`} title="Flip the image upside down (image only)" onClick={() => set((x) => { x.artFlipY = !x.artFlipY; })}>⇅</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <h4 className="mt">Transform</h4>
       <div className="grid3">
@@ -381,7 +393,7 @@ function Properties({ c, preset, commitC, upd, center }: {
         <div className="field"><span className="field-label">&nbsp;</span>
           <div className="row tight">
             <button className={`icon-btn small ${linkScale ? "on" : ""}`} title="Keep X and Y scale together" onClick={() => setLinkScale((l) => !l)}>{linkScale ? <Link2 size={15} /> : <Link2Off size={15} />}</button>
-            <button className="icon-btn small" title="Mirror horizontally" onClick={() => set((x) => { x.scaleX = -x.scaleX; })}>⇋</button>
+            <button className="icon-btn small" title="Mirror this part and everything attached to it (e.g. turn a right hand into a left hand). To flip only the image, use Image orientation." onClick={() => set((x) => { x.scaleX = -x.scaleX; })}>⇋</button>
             <button className="icon-btn small" title="Centre horizontally on canvas" onClick={() => center("x")}><AlignCenterVertical size={15} /></button>
             <button className="icon-btn small" title="Centre vertically on canvas" onClick={() => center("y")}><AlignCenterHorizontal size={15} /></button>
           </div>

@@ -82,12 +82,18 @@ describe("keyboard generator", () => {
     expect(keys.every((k) => k.label?.style === "keycap")).toBe(true); // no art → drawn keycaps
   });
 
-  it("keeps the physical layout (W above S, A left of S) and centres on the group", () => {
+  it("keeps the physical layout (A left of S; W above S over the shoulder, below it across the desk) and centres on the group", () => {
+    const behind = blank();
+    generateKeyboard(behind, LIB, { facing: "behind" });
+    const wb = computeWorlds(indexRig(behind.components));
+    const atB = (code: string) => wb.get(behind.components.find((c) => (c.bind as any)?.code === code)!.id)!;
+    expect(atB("KeyW").y).toBeLessThan(atB("KeyS").y);
     const p = blank();
-    const g = generateKeyboard(p, LIB);
+    const g = generateKeyboard(p, LIB); // default: across the desk, space bar towards the arms (top)
     const w = computeWorlds(indexRig(p.components));
     const at = (code: string) => w.get(p.components.find((c) => (c.bind as any)?.code === code)!.id)!;
-    expect(at("KeyW").y).toBeLessThan(at("KeyS").y);
+    expect(at("KeyW").y).toBeGreaterThan(at("KeyS").y);
+    expect(at("Space").y).toBeLessThan(at("KeyS").y);
     expect(at("KeyA").x).toBeLessThan(at("KeyS").x);
     const gw = w.get(g)!;
     const xs = p.components.filter((c) => c.parentId === g).map((c) => w.get(c.id)!.x);

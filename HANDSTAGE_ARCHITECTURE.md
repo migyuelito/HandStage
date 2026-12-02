@@ -67,6 +67,8 @@ Hotkey, tray and panel actions. `toggleElement`, `toggleLayer` and `resetLayout`
 
 > **Status (Phase 8):** the input abstraction (§2.8) is implemented for pens: `RawEvent::Pen` from a Raw Input digitizer thread (`input/pen.rs`), the `t:"x"` channel, engine pen state, `pen`/`penButton` triggers and bindings, `pen` routing rule, pen follow, tablet generator and pen grip poses. See `docs/TABLETS.md`.
 >
+> **Status (R3):** image-only orientation per part (`artRotation`, `artFlipX`, `artFlipY`, D-020) applied last in `cssTransform`; the Rig Editor preview holds routed hands at rest (`Renderer.holdHands`); generated rigs and the sample face across the desk by default (`Facing`, D-021).
+>
 > **Status (R2):** anchors (§2.4) are placed relative to the hand's own position, a part / attachment point, or the canvas, and resolved against the rig at rest (`anchorPoint` / `anchorPoses` in `hands.ts`, D-019). Schema v3 migrates old anchors losslessly. The Rig Editor shows draggable anchor pins.
 >
 > **Status (Phase 7):** streaming polish: `Settings.streamSafe` panel lock (D-012), tray view/stream-safe items, overlay resets held state on disconnect, renderer clears motion on rig change and skips drawing while hidden, `src/shared/rigHealth.ts` (dangling-reference report + repair). Verified in real OBS 33.0.3.
@@ -115,6 +117,7 @@ parentId | null, order (z within parent), visible, locked,
 assetId (idle art, optional; groups may have none),
 transform { x, y, rotation, scaleX, scaleY, opacity },
 pivot { x, y }       (rotation/scale origin, in px relative to the art centre)
+artRotation, artFlipX, artFlipY   (R3: turns/flips only the drawn image, around its centre; D-020)
 inherit { position, rotation, scale, opacity }   (each boolean, default true)
 attach  { pointId? } (optional named attachment point on the parent)
 attachPoints[] { id, name, x, y, rotation }      (points children can attach to)
