@@ -9,16 +9,18 @@ const LIB = { assets: [{ id: "cap", name: "cap", category: "", collection: "", k
 const blank = () => normalizePreset({ id: "p", name: "t", canvas: { width: 1600, height: 900 } });
 const count = (rows: typeof KEYBOARD_ROWS) => rows.reduce((n, r) => n + r.length, 0);
 
-describe("bound parts react on their own", () => {
+// Parts saved before R5 had ONE binding (`bind` + `press`). These tests load
+// exactly that old format: after migration every part must behave as before.
+describe("bound parts react on their own (old single-binding presets, migrated)", () => {
   const rig = () => {
     const p = blank();
     p.components = [
-      defaultComponent({ id: "k-w", bind: { kind: "key", code: "KeyW" }, press: { dy: 3, scale: 0.9, keepImage: true } as any, assetId: "cap" }),
-      defaultComponent({ id: "k-a", bind: { kind: "key", code: "KeyA" }, press: { keepImage: false, assetId: "cap-down", releaseAssetId: "cap-bounce", releaseMs: 100 } as any, assetId: "cap" }),
-      defaultComponent({ id: "lmb", bind: { kind: "mouse", button: "left" }, press: { mode: "overlay", keepImage: false, assetId: "glow-l" } as any }),
-      defaultComponent({ id: "wheel", bind: { kind: "wheel", dir: "any" }, press: { mode: "overlay", keepImage: false, assetId: "glow-w" } as any }),
-      defaultComponent({ id: "light", bind: { kind: "mouse", button: "any" }, press: { mode: "overlay", keepImage: false, assetId: "rgb" } as any }),
-    ];
+      { id: "k-w", bind: { kind: "key", code: "KeyW" }, press: { dy: 3, scale: 0.9, keepImage: true }, assetId: "cap" },
+      { id: "k-a", bind: { kind: "key", code: "KeyA" }, press: { keepImage: false, assetId: "cap-down", releaseAssetId: "cap-bounce", releaseMs: 100 }, assetId: "cap" },
+      { id: "lmb", bind: { kind: "mouse", button: "left" }, press: { mode: "overlay", keepImage: false, assetId: "glow-l" } },
+      { id: "wheel", bind: { kind: "wheel", dir: "any" }, press: { mode: "overlay", keepImage: false, assetId: "glow-w" } },
+      { id: "light", bind: { kind: "mouse", button: "any" }, press: { mode: "overlay", keepImage: false, assetId: "rgb" } },
+    ] as any;
     return normalizePreset(p);
   };
 
@@ -67,8 +69,10 @@ describe("bound parts react on their own", () => {
     expect(e.resolve("k-w", "cap", 1).base.assetId).toBe("special");
   });
 
-  it("bind mappings are generated per bound part only", () => {
-    expect(bindMappings(rig()).map((m) => m.id)).toEqual(["bind:k-w", "bind:k-a", "bind:lmb", "bind:wheel", "bind:light"]);
+  it("bind mappings are generated per binding (one each after migration)", () => {
+    expect(bindMappings(rig()).map((m) => m.id)).toEqual(["bind:k-w:main", "bind:k-a:main", "bind:lmb:main", "bind:wheel:main", "bind:light:main"]);
+    const wheel = rig().components.find((c) => c.id === "wheel")!.bindings[0];
+    expect(wheel).toMatchObject({ trigger: { type: "wheel", dir: "any" }, behavior: "oneshot", duration: 260, mode: "overlay", priority: 0 });
   });
 });
 
@@ -78,7 +82,8 @@ describe("keyboard generator", () => {
     generateKeyboard(p, LIB, { sections: { main: true, nav: true, numpad: true } });
     const keys = p.components.filter((c) => c.type === "key");
     expect(keys.length).toBe(count(KEYBOARD_ROWS) + count(NAV_ROWS) + count(NUMPAD_ROWS));
-    expect(new Set(keys.map((k) => (k.bind as any).code)).size).toBe(keys.length); // each key bound once
+    expect(new Set(keys.map((k) => (k.bindings[0].trigger as any).key)).size).toBe(keys.length); // each key bound once
+    expect(keys.every((k) => k.bindings.length === 1)).toBe(true);
     expect(keys.every((k) => k.label?.style === "keycap")).toBe(true); // no art → drawn keycaps
   });
 
@@ -86,12 +91,12 @@ describe("keyboard generator", () => {
     const behind = blank();
     generateKeyboard(behind, LIB, { facing: "behind" });
     const wb = computeWorlds(indexRig(behind.components));
-    const atB = (code: string) => wb.get(behind.components.find((c) => (c.bind as any)?.code === code)!.id)!;
+    const atB = (code: string) => wb.get(behind.components.find((c) => (c.bindings[0]?.trigger as any)?.key === code)!.id)!;
     expect(atB("KeyW").y).toBeLessThan(atB("KeyS").y);
     const p = blank();
     const g = generateKeyboard(p, LIB); // default: across the desk, space bar towards the arms (top)
     const w = computeWorlds(indexRig(p.components));
-    const at = (code: string) => w.get(p.components.find((c) => (c.bind as any)?.code === code)!.id)!;
+    const at = (code: string) => w.get(p.components.find((c) => (c.bindings[0]?.trigger as any)?.key === code)!.id)!;
     expect(at("KeyW").y).toBeGreaterThan(at("KeyS").y);
     expect(at("Space").y).toBeLessThan(at("KeyS").y);
     expect(at("KeyA").x).toBeLessThan(at("KeyS").x);
@@ -109,12 +114,12 @@ describe("keyboard generator", () => {
   it("keycap art is stretched to each key; labels stay readable", () => {
     const p = blank();
     generateKeyboard(p, LIB, { keycapAssetId: "cap", pressedAssetId: "cap-down", bodyAssetId: "body", unit: 40, gap: 4 });
-    const space = p.components.find((c) => (c.bind as any)?.code === "Space")!;
-    const q = p.components.find((c) => (c.bind as any)?.code === "KeyQ")!;
+    const space = p.components.find((c) => (c.bindings[0]?.trigger as any)?.key === "Space")!;
+    const q = p.components.find((c) => (c.bindings[0]?.trigger as any)?.key === "KeyQ")!;
     expect(q.scaleX).toBeCloseTo(36 / 64, 6);
     expect(space.scaleX).toBeGreaterThan(q.scaleX * 5);
     expect(q.label?.style).toBe("text");
-    expect(q.press).toMatchObject({ keepImage: false, assetId: "cap-down" });
+    expect(q.bindings[0]).toMatchObject({ keepImage: false, assetId: "cap-down" });
     expect(p.components.some((c) => c.type === "keyboard body" && c.assetId === "body")).toBe(true);
   });
 });
@@ -125,9 +130,9 @@ describe("mouse generator", () => {
     const g = generateMouse(p, { art: { body: "mbody", left: "glow-l" } });
     const parts = p.components.filter((c) => c.parentId === g);
     expect(parts.map((c) => c.name)).toEqual(["Mouse body", "Left button", "Right button", "Middle button", "Scroll wheel", "Side button (back)", "Side button (forward)", "Lighting"]);
-    expect(parts.map((c) => c.bind && (c.bind.kind === "wheel" ? "wheel" : (c.bind as any).button))).toEqual([null, "left", "right", "middle", "wheel", "x1", "x2", "any"]);
+    expect(parts.map((c) => c.bindings[0] ? (c.bindings[0].trigger.type === "mouse" ? (c.bindings[0].trigger as any).button : c.bindings[0].trigger.type) : null)).toEqual([null, "left", "right", "middle", "wheel", "x1", "x2", "mouseAny"]);
     const left = parts.find((c) => c.name === "Left button")!;
-    expect(left.press).toMatchObject({ mode: "overlay", assetId: "glow-l" });
+    expect(left.bindings[0]).toMatchObject({ mode: "overlay", assetId: "glow-l" });
     expect(parts.find((c) => c.name === "Right button")!.label?.text).toBe("R"); // no art → placeholder
   });
 
@@ -152,7 +157,7 @@ describe("responsiveness", () => {
     generateMouse(p);
     const e = new Engine();
     e.setPreset(p, LIB, 0);
-    const codes = p.components.filter((c) => c.bind?.kind === "key").map((c) => (c.bind as any).code as string);
+    const codes = p.components.flatMap((c) => c.bindings.flatMap((b) => (b.trigger.type === "key" ? [b.trigger.key] : [])));
     const t0 = performance.now();
     let t = 1;
     for (let i = 0; i < 200; i++) {

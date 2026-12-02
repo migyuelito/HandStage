@@ -10,6 +10,7 @@ export function rigProblems(p: Preset, lib: Library): string[] {
   const comps = new Set(p.components.map((c) => c.id));
   const groups = new Set(p.groups.map((g) => g.id));
   for (const m of p.mappings) for (const e of mappingProblems(m, p, lib)) out.push(`Mapping “${m.name}”: ${e}`);
+  for (const c of p.components) for (const b of c.bindings) for (const e of mappingProblems(b, p, lib)) out.push(`Part “${c.name}”, binding “${b.name}”: ${e}`);
   for (const c of p.components) if (c.assetId && !lib.assets.some((a) => a.id === c.assetId)) out.push(`Part “${c.name}”: idle art missing`);
   for (const pose of p.poses) {
     const gone = pose.entries.filter((e) => !comps.has(e.componentId)).length;
@@ -47,6 +48,13 @@ export function repairRig(p: Preset): number {
     return true;
   });
   fixed += before - p.mappings.length;
+  // part bindings: same rule (their part exists by definition)
+  for (const c of p.components) {
+    const n = c.bindings.length;
+    c.bindings = c.bindings.filter((m) => (m.clipId ? clips.has(m.clipId) : m.poseId ? poses.has(m.poseId) : m.trigger.type !== "group" || groups.has(m.trigger.groupId)));
+    fixed += n - c.bindings.length;
+    for (const m of c.bindings) if (m.artSetId && !p.artSets.some((a) => a.id === m.artSetId)) { m.artSetId = null; fixed++; }
+  }
   for (const pose of p.poses) { const n = pose.entries.length; pose.entries = pose.entries.filter((e) => comps.has(e.componentId)); fixed += n - pose.entries.length; }
   for (const clip of p.clips) { const n = clip.tracks.length; clip.tracks = clip.tracks.filter((t) => comps.has(t.componentId)); fixed += n - clip.tracks.length; }
   const hands = p.hands.length;

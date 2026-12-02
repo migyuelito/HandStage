@@ -1,11 +1,24 @@
 # HandStage — Progress
 
-Last updated: 2026-12-01 · **Refinement round, R4 (Directional controls): complete, awaiting review.** R3 approved and committed (`159f798`).
+Last updated: 2026-12-01 · **Refinement round, R5 (Multiple device bindings): complete, awaiting review.** R4 approved and committed (`7c5c7eb`).
 
 ## Refinement round (feedback on 1.0)
 R1 investigation → R2 anchors → R3 orientation and transforms → R4 directional controls → R5 multiple device bindings → R6 integration testing. Root causes and the plan are in `HANDSTAGE_ROADMAP.md` → "Refinement round".
 
-### R4 — Directional controls ✅
+### R5 — Multiple device bindings ✅
+| Item | Where | Verified by |
+|---|---|---|
+| `Component.bind` + `press` (one slot) → `Component.bindings: Mapping[]`: any number per part, each a full mapping (any trigger incl. key groups, any key, combos, pen; hold / one-shot / toggle; art, overlay, added motion, pose or animation; priority; transition; easing; release frame; theme; on/off) whose target is always its part (D-023) | `types.ts` | unit tests |
+| Lossless migration (schema v4): an old single binding becomes the first entry and behaves exactly as before (hold; the wheel plays for the preset's scroll time; priority, art, motion, transition, easing, release frame kept). Fixed id `main` so every overlay converts it alike | `schema.ts` (`legacyBinding`, `SCHEMA_VERSION`) | unit tests (the old device tests now load the old format) |
+| Engine: each binding is one generated mapping `bind:<part>:<binding>`, resolved with Input Mappings by the same rules (replace: highest priority wins, ties → newest input; additive stacks; overlays independent); label lights while any binding of the part is active | `engine.ts` (`bindMappings`, `bindActive`) | unit tests |
+| Rust privacy filter: keys named by part bindings (key, combo, group) are identified; disabled bindings add nothing; old `bind` still read until the preset is re-saved | `state.rs` (`rebuild_filter`) | Rust unit test |
+| Rig Editor: "Device bindings" list (on/off, what it reacts to, what it does, behaviour, priority, edit, delete), **+ Binding**, editing in a dialog that reuses the Input Mapping editor (target fixed to the part); a key legend that showed the old key follows a new key; "Also changes this part" lists Input Mappings (click to open), poses, animations, idle animations, hand routing and follow; a notice when entries share a priority | `BindingList.tsx`, `Mapping.tsx` (`MappingEditor` `ownPart`), `styles.css` | browser |
+| Generators (keyboard, mouse, tablet) create bindings (`pressBinding`) | `devices.ts` | unit tests |
+| Deleting a pose or animation also removes bindings that used it; rig health reports and repairs broken bindings; the Art Library lists art used by bindings (pressed art used to be missing there) | `poses.ts`, `clips.ts`, `rigHealth.ts`, `ArtLibrary.tsx` | unit tests |
+
+**R5 notes:** your preset has no part bindings (its reactions are Input Mappings), so nothing in it changes. Input Mappings stay as they are; bindings are the part-owned kind (they travel with the part when you duplicate, export or delete it).
+
+### R4 — Directional controls ✅ (approved, `7c5c7eb`)
 | Item | Where | Verified by |
 |---|---|---|
 | Cause of "↑ moves down": the tree listed parts in drawing order (back-most first) while ↑ means "draw on top". The tree now lists siblings **front-most first** like a layer panel (parents still above their children); ↑ moves the row up *and* draws it on top, ↓ the opposite. No data change: only the list order | `rig.ts` (`treeRows`), `Layout.tsx` | unit test + browser |
@@ -210,7 +223,7 @@ Rig export extras (P7).
 None found. All 30 pre-existing tests pass unchanged in meaning (engine tests were ported to component ids). The renderer comparison against the previous commit matched to the pixel, and hotkeys, overlay connection and live config work end to end.
 
 ## Testing status
-146 TypeScript tests (engine 19, rig 15, rig operations 12, views 7, poses 9, hands 19, devices 12, clips 14, rig health 4, pen 10, anchors 16, orientation 9) · 26 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
+157 TypeScript tests (engine 19, rig 15, rig operations 12, views 7, poses 9, hands 19, devices 12, clips 14, rig health 4, pen 10, anchors 16, orientation 9, bindings 11) · 27 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
 
 ## Known limitations (new this phase)
 Transforms compose without shear; attachment points carry position only (no rotation); art-less groups show their canvas box only when selected. Full list in docs/LIMITATIONS.md.

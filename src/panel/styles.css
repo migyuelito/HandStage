@@ -457,3 +457,11 @@ details code { background: var(--bg2); padding: 1px 5px; border-radius: 5px; col
 .pen-pad { cursor: none; }
 .pen-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; border: 2px solid var(--accent, #8b7cf6); pointer-events: none; }
 .pen-dot.on { background: var(--accent, #8b7cf6); }
+
+/* ---------- part bindings (R5) ---------- */
+.binding-list { display: flex; flex-direction: column; gap: 5px; }
+.binding-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg2); }
+.binding-row.off { opacity: .55; }
+.binding-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; background: none; border: 0; color: inherit; cursor: pointer; padding: 2px; }
+.binding-trigger { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }

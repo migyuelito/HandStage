@@ -5,8 +5,13 @@
 
 import { KEYBOARD_ROWS, NAV_ROWS, NUMPAD_ROWS, keyLabel, type VKey } from "./keys";
 import { addComponent } from "./rigOps";
-import { normalizeLabel, normalizePress } from "./schema";
-import type { Facing, Library, Preset } from "./types";
+import { normalizeLabel, normalizeMapping } from "./schema";
+import type { Facing, Library, Mapping, Preset, Trigger } from "./types";
+
+/** A generated part's own binding: reacts while its input is held, below your mappings (priority 0). */
+export function pressBinding(trigger: Trigger, o: Partial<Mapping> = {}): Mapping[] {
+  return [normalizeMapping({ id: "main", name: "Press", trigger, keepImage: true, mode: "replace", behavior: "hold", duration: 0, priority: 0, transitionMs: 40, ...o })];
+}
 
 export interface KeyboardOptions {
   name?: string;
@@ -80,10 +85,9 @@ export function generateKeyboard(p: Preset, lib: Library, opts: KeyboardOptions 
       name: keyLabel(k.code), type: "key", parentId: group.id,
       x: Math.round((k.x - cx) * 10) / 10, y: Math.round(fy * (k.y - cy) * 10) / 10 || 0,
       assetId: opts.keycapAssetId ?? null, scaleX: sx, scaleY: sy,
-      bind: { kind: "key", code: k.code },
-      press: normalizePress(opts.pressedAssetId
-        ? { keepImage: false, assetId: opts.pressedAssetId, dy: 2, transitionMs: 30 }
-        : { keepImage: true, dy: 3, scale: 0.94, transitionMs: 40 }),
+      bindings: pressBinding({ type: "key", key: k.code }, opts.pressedAssetId
+        ? { keepImage: false, assetId: opts.pressedAssetId, offsetY: 2, transitionMs: 30 }
+        : { keepImage: true, offsetY: 3, scale: 0.94, transitionMs: 40 }),
       label: opts.labels === false ? null : normalizeLabel({
         text: keyLabel(k.code), style: cap ? "text" : "keycap",
         width: k.w, height: k.h, size: Math.max(8, Math.round(unit * 0.3)) / Math.min(sx, sy),
@@ -122,16 +126,14 @@ export function generateTablet(p: Preset, opts: TabletOptions = {}): { group: st
   addComponent(p, { name: "Tablet body", type: "tablet body", parentId: group.id, x: -side / 2, assetId: art.body ?? null, label: art.body ? null : normalizeLabel({ text: "", style: "keycap", width: w + 40 + side, height: h + 40 }) });
   addComponent(p, {
     name: "Drawing area", type: "drawing area", parentId: group.id,
-    bind: { kind: "pen", state: "near", minPressure: 0 },
-    press: normalizePress({ keepImage: true, transitionMs: 120 }),
+    bindings: pressBinding({ type: "pen", state: "near", minPressure: 0 }, { transitionMs: 120 }),
     label: normalizeLabel({ text: "", style: "keycap", width: w, height: h }),
   });
   for (let i = 0; i < nButtons; i++) {
     addComponent(p, {
       name: "Express key " + (i + 1), type: "tablet button", parentId: group.id,
       x: -w / 2 - side / 2 - 10, y: (i - (nButtons - 1) / 2) * 34,
-      bind: { kind: "penButton", button: "tablet" + (i + 1) },
-      press: normalizePress({ keepImage: true, scale: 0.9, transitionMs: 40 }),
+      bindings: pressBinding({ type: "penButton", button: "tablet" + (i + 1) }, { scale: 0.9 }),
       label: normalizeLabel({ text: String(i + 1), style: "keycap", width: 28, height: 26, size: 12 }),
     });
   }
@@ -148,15 +150,13 @@ export function generateTablet(p: Preset, opts: TabletOptions = {}): { group: st
   });
   addComponent(p, {
     name: "Nib", type: "nib", parentId: stylus.id, assetId: art.nib ?? null,
-    bind: { kind: "pen", state: "contact", minPressure: 0 },
-    press: normalizePress({ keepImage: true, scale: 1.5, transitionMs: 40 }),
+    bindings: pressBinding({ type: "pen", state: "contact", minPressure: 0 }, { scale: 1.5 }),
     label: art.nib ? null : normalizeLabel({ text: "", style: "keycap", width: 8, height: 8 }),
   });
   addComponent(p, {
     // on the pen, so it leans with it
     name: "Barrel button", type: "pen button", parentId: pen.id, x: 6, y: -40,
-    bind: { kind: "penButton", button: "barrel" },
-    press: normalizePress({ keepImage: true, scale: 0.85, transitionMs: 40 }),
+    bindings: pressBinding({ type: "penButton", button: "barrel" }, { scale: 0.85 }),
     label: normalizeLabel({ text: "", style: "keycap", width: 6, height: 12 }),
   });
   return { group: group.id, stylus: stylus.id };
@@ -178,24 +178,26 @@ export function generateMouse(p: Preset, opts: MouseOptions = {}): string {
   const across = (opts.facing ?? "across") === "across";
   const group = addComponent(p, { name: opts.name ?? "Mouse", type: "mouse", x: opts.x ?? Math.round(p.canvas.width * 0.8), y: opts.y ?? Math.round(p.canvas.height * 0.6) });
   addComponent(p, { name: "Mouse body", type: "mouse body", parentId: group.id, assetId: art.body ?? null, artFlipY: across && !!art.body, label: art.body ? null : normalizeLabel({ text: "", style: "keycap", width: 110, height: 170 }) });
-  const parts: [string, string, number, number, { kind: "mouse"; button: "left" | "right" | "middle" | "x1" | "x2" | "any" } | { kind: "wheel"; dir: "any" }, string][] = [
-    ["Left button", "left", -26, -50, { kind: "mouse", button: "left" }, "L"],
-    ["Right button", "right", 26, -50, { kind: "mouse", button: "right" }, "R"],
-    ["Middle button", "middle", 0, -72, { kind: "mouse", button: "middle" }, "M"],
-    ["Scroll wheel", "wheel", 0, -45, { kind: "wheel", dir: "any" }, "⇕"],
-    ["Side button (back)", "x1", -58, 0, { kind: "mouse", button: "x1" }, "◀"],
-    ["Side button (forward)", "x2", -58, 28, { kind: "mouse", button: "x2" }, "▶"],
-    ["Lighting", "lighting", 0, 60, { kind: "mouse", button: "any" }, "✦"],
+  const parts: [string, string, number, number, Trigger, string][] = [
+    ["Left button", "left", -26, -50, { type: "mouse", button: "left" }, "L"],
+    ["Right button", "right", 26, -50, { type: "mouse", button: "right" }, "R"],
+    ["Middle button", "middle", 0, -72, { type: "mouse", button: "middle" }, "M"],
+    ["Scroll wheel", "wheel", 0, -45, { type: "wheel", dir: "any" }, "⇕"],
+    ["Side button (back)", "x1", -58, 0, { type: "mouse", button: "x1" }, "◀"],
+    ["Side button (forward)", "x2", -58, 28, { type: "mouse", button: "x2" }, "▶"],
+    ["Lighting", "lighting", 0, 60, { type: "mouseAny" }, "✦"],
   ];
-  for (const [name, key, x, y, bind, glyph] of parts) {
+  for (const [name, key, x, y, trigger, glyph] of parts) {
     const a = art[key as keyof typeof art] ?? null;
     addComponent(p, {
       name, type: key === "lighting" ? "mouse lighting" : key === "wheel" ? "scroll wheel" : "mouse button", parentId: group.id, x: a ? 0 : x, y: a ? 0 : across ? -y : y,
       artFlipY: across && !!a,
-      bind,
       // with art: idle shows nothing, the art appears (as an overlay) while pressed;
-      // without art: a small labelled placeholder that lights up when pressed
-      press: normalizePress(a ? { mode: "overlay", keepImage: false, assetId: a, transitionMs: 40 } : { keepImage: true, scale: 0.9, transitionMs: 40 }),
+      // without art: a small labelled placeholder that lights up when pressed. The wheel plays once per scroll.
+      bindings: pressBinding(trigger, {
+        ...(a ? { mode: "overlay", keepImage: false, assetId: a } : { scale: 0.9 }),
+        ...(trigger.type === "wheel" ? { behavior: "oneshot", duration: p.mouse.scrollMs } : {}),
+      }),
       label: a ? null : normalizeLabel({ text: glyph, style: "keycap", width: 22, height: 22, size: 12 }),
     });
   }

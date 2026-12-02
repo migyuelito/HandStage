@@ -5,7 +5,7 @@ import { generateKeyboard } from "./devices";
 import { computeWorlds, indexRig } from "./rig";
 import { repairRig, rigProblems } from "./rigHealth";
 import { Engine } from "./engine";
-import { normalizePreset } from "./schema";
+import { normalizePreset, SCHEMA_VERSION } from "./schema";
 import type { Preset } from "./types";
 
 const LIB = { assets: [], categories: [], collections: [] };
@@ -21,7 +21,7 @@ describe("old presets keep every anchor exactly where it was", () => {
   it("top-level hand with its own rotation and scale", () => {
     const old = [{ id: "a", name: "A", x: 100, y: 50, rotation: 45, scaleX: -1.5, scaleY: 1.5 }, { id: "b", name: "B", x: 0, y: 0 }];
     const p = legacy([{ id: "hand", x: 300, y: 200, rotation: 30, scaleX: 2, scaleY: 2 }], old);
-    expect(p.schemaVersion).toBe(3);
+    expect(p.schemaVersion).toBe(SCHEMA_VERSION);
     expect(p.hands[0].anchors[0]).toMatchObject({ on: "canvas", x: 100, y: 50, rotation: 15, scaleX: -0.75, scaleY: 0.75 });
     close(poses(p).get("a")! as any, { x: 100, y: 50, rotation: 45, scaleX: -1.5, scaleY: 1.5 });
     close(poses(p).get("b")! as any, { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 });

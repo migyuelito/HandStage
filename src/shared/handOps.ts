@@ -173,7 +173,7 @@ export function setupMouseKeyboard(p: Preset, handId: string, zoneId?: string): 
       Object.assign(kb, { on: "part", partId: board.id, x: 0, y: 0 });
       // a keyboard built key by key: sit over the zone's keys
       const idx = indexRig(p.components), worlds = computeWorlds(idx);
-      const keys = descendants(idx, board.id).map((id) => idx.byId.get(id)!).filter((c) => c.bind?.kind === "key" && zone.keys.includes(c.bind.code));
+      const keys = descendants(idx, board.id).map((id) => idx.byId.get(id)!).filter((c) => c.bindings.some((b) => b.trigger.type === "key" && zone.keys.includes(b.trigger.key)));
       if (keys.length) {
         const cx = keys.reduce((s, c) => s + worlds.get(c.id)!.x, 0) / keys.length, cy = keys.reduce((s, c) => s + worlds.get(c.id)!.y, 0) / keys.length;
         const l = canvasToLocal(worlds.get(board.id)!, cx, cy);

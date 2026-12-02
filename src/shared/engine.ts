@@ -14,7 +14,7 @@
 import { anchorPoses, HandController, type HandPose } from "./hands";
 import { computeWorlds, indexRig } from "./rig";
 import { clipTime, sampleTrack, type ClipSample } from "./clips";
-import type { Asset, Clip, ClipTrack, Easing, InputEvent, Library, LiveSettings, Mapping, Preset, Trigger } from "./types";
+import type { Asset, Clip, ClipTrack, Component, Easing, InputEvent, Library, LiveSettings, Mapping, Preset, Trigger } from "./types";
 
 /** Live pen state (x/y 0..1 across the tablet; kept after the pen leaves). */
 export interface PenNow { near: boolean; contact: boolean; pressure: number; x: number; y: number; tiltX: number; tiltY: number; buttons: Set<string> }
@@ -63,28 +63,28 @@ interface Contribution {
   scale: number;
 }
 
-/** Built-in mappings for parts bound to device inputs (ids are "bind:<componentId>"). */
+/**
+ * Part bindings as engine mappings (ids "bind:<componentId>:<bindingId>"). They
+ * run through exactly the same rules as Input Mappings: replace → highest
+ * priority wins (ties: the most recent activation), additive motion stacks,
+ * overlays show independently.
+ */
 export function bindMappings(p: Preset): Mapping[] {
   const out: Mapping[] = [];
-  for (const c of p.components) {
-    const b = c.bind;
-    if (!b) continue;
-    const pr = c.press;
-    const trigger: Trigger =
-      b.kind === "key" ? { type: "key", key: b.code }
-      : b.kind === "mouse" ? (b.button === "any" ? { type: "mouseAny" } : { type: "mouse", button: b.button })
-      : b.kind === "pen" ? { type: "pen", state: b.state, minPressure: b.minPressure }
-      : b.kind === "penButton" ? { type: "penButton", button: b.button }
-      : { type: "wheel", dir: b.dir };
-    out.push({
-      id: `bind:${c.id}`, name: `${c.name} (bound)`, enabled: true, trigger, componentId: c.id, poseId: null, clipId: null, artSetId: null,
-      assetId: pr.assetId, keepImage: pr.mode === "replace" && pr.keepImage, mode: pr.mode,
-      behavior: b.kind === "wheel" ? "oneshot" : "hold", duration: b.kind === "wheel" ? p.mouse.scrollMs : 0,
-      priority: pr.priority, loop: true, offsetX: pr.dx, offsetY: pr.dy, rotate: pr.rotation, scale: pr.scale,
-      transitionMs: pr.transitionMs, easing: pr.easing, releaseAssetId: pr.releaseAssetId, releaseMs: pr.releaseMs,
-    });
-  }
+  for (const c of p.components) for (const b of c.bindings) out.push({ ...b, id: `bind:${c.id}:${b.id}`, componentId: c.id });
   return out;
+}
+
+/**
+ * Enabled "replace" entries on this part (its bindings and the Input Mappings
+ * aimed at it) that share a priority. Between those, the newest input wins,
+ * which is predictable but easy to miss, so the panel points it out.
+ */
+export function priorityTies(c: Component, p: Preset): Mapping[][] {
+  const own = [...c.bindings, ...p.mappings.filter((m) => m.componentId === c.id)].filter((m) => m.enabled && m.mode === "replace" && !m.poseId && !m.clipId);
+  const by = new Map<number, Mapping[]>();
+  for (const m of own) by.set(m.priority, [...(by.get(m.priority) ?? []), m]);
+  return [...by.values()].filter((g) => g.length > 1);
 }
 
 export const DEFAULT_LIVE: LiveSettings = {
@@ -141,7 +141,10 @@ export class Engine {
     const add = (id: string, c: Contribution) => { if (!this.byTarget.has(id)) this.byTarget.set(id, []); this.byTarget.get(id)!.push(c); };
     const poses = new Map((preset.poses ?? []).map((p) => [p.id, p]));
     // Parts bound to a key / mouse button / wheel behave like mappings of their own.
-    this.mappings = [...preset.mappings, ...bindMappings(preset)];
+    const bound = bindMappings(preset);
+    this.mappings = [...preset.mappings, ...bound];
+    this.bindsByPart = new Map();
+    for (const m of bound) { if (!this.bindsByPart.has(m.componentId)) this.bindsByPart.set(m.componentId, []); this.bindsByPart.get(m.componentId)!.push(m); }
     for (const m of [...this.mappings].sort((a, b) => a.priority - b.priority)) {
       if (m.clipId) continue; // clips are played by updatePlays/clipDelta
       if (m.poseId) {
@@ -415,10 +418,11 @@ export class Engine {
 
   private handsBusy = false;
 
-  /** True while a bound part's input is pressed (used to light up key labels). */
+  private bindsByPart = new Map<string, Mapping[]>();
+
+  /** True while any of a part's own bindings is active (used to light up key labels). */
   bindActive(componentId: string, now: number): boolean {
-    const m = this.byTarget.get(componentId)?.find((c) => c.m.id === `bind:${componentId}`)?.m;
-    return !!m && this.isActive(m, now);
+    return (this.bindsByPart.get(componentId) ?? []).some((m) => this.isActive(m, now));
   }
 
   /**

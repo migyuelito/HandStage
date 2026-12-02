@@ -154,7 +154,8 @@ export function MappingPage() {
   );
 }
 
-function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m: Mapping; preset: Preset; update: (fn: (m: Mapping) => void) => void; onDuplicate: () => void; onDelete: () => void; onTest: () => void }) {
+/** Edits one mapping. `ownPart` (part bindings): the target is fixed to that part. */
+export function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest, ownPart }: { m: Mapping; preset: Preset; update: (fn: (m: Mapping) => void) => void; onDuplicate: () => void; onDelete: () => void; onTest?: () => void; ownPart?: string }) {
   const library = useStore((s) => s.library);
   const problems = mappingProblems(m, preset, library);
   const t = m.trigger;
@@ -162,7 +163,7 @@ function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m
     <Card title={<input className="title-input" value={m.name} onChange={(e) => update((x) => { x.name = e.target.value; })} />}
       actions={<>
         <Toggle checked={m.enabled} onChange={(v) => update((x) => { x.enabled = v; })} label="On" />
-        {(m.trigger.type === "manual" || m.behavior === "oneshot") && <button className="btn small" onClick={onTest} title="Play in the test preview"><Zap size={14} /></button>}
+        {onTest && (m.trigger.type === "manual" || m.behavior === "oneshot") && <button className="btn small" onClick={onTest} title="Play in the test preview"><Zap size={14} /></button>}
         <button className="btn small" onClick={onDuplicate} title="Duplicate"><Copy size={14} /></button>
         <ConfirmButton className="btn small danger" onConfirm={onDelete} confirmText="Delete?"><Trash2 size={14} /></ConfirmButton>
       </>}>
@@ -224,6 +225,8 @@ function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest }: { m
               <Select value={m.poseId} onChange={(id) => update((x) => { x.poseId = id; })}
                 options={preset.poses.map((p) => ({ value: p.id, label: `${p.name} (${p.entries.length} parts)` }))} />
             </Field>
+          ) : ownPart !== undefined ? (
+            <Field label="Component" hint="A binding always changes its own part"><input value={ownPart} disabled /></Field>
           ) : (
             <Field label="Component" hint="Moving a part also moves everything attached to it">
               <Select value={m.componentId} onChange={(id) => update((x) => { x.componentId = id; })}

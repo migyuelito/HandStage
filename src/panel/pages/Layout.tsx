@@ -18,7 +18,8 @@ import { Card, ConfirmButton, Empty, Field, NumberInput, Toggle } from "../compo
 import { Preview } from "../components/Preview";
 import { ViewManager } from "../components/ViewManager";
 import { PoseEditor } from "../components/PoseEditor";
-import { BindingSection, KeyboardModal, LabelSection, MouseModal, TabletModal } from "../components/DeviceTools";
+import { KeyboardModal, LabelSection, MouseModal, TabletModal } from "../components/DeviceTools";
+import { BindingList } from "../components/BindingList";
 import { useStore } from "../store";
 
 const CANVAS_PRESETS = [[1920, 1080], [1280, 720], [1000, 560], [800, 450], [1080, 1080], [1080, 1920]];
@@ -433,7 +434,7 @@ function Properties({ c, preset, commitC, upd, center }: {
           <button className="icon-btn small" title="Remove point" onClick={() => set((x) => { x.attachPoints.splice(i, 1); })}><Trash2 size={13} /></button>
         </div>
       ))}
-      <BindingSection c={c} set={set} />
+      <BindingList c={c} preset={preset} set={set} />
       <LabelSection c={c} set={set} />
       <p className="hint">{usedBy ? `${usedBy} mapping(s) animate this part.` : "No mappings target this part yet (Input Mapping / Art States)."}</p>
     </Card>

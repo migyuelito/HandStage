@@ -909,4 +909,28 @@ mod integration {
         assert!(f.relevant.contains("KeyW"));
         assert_eq!(f.relevant.len(), 1, "only bound keys are added");
     }
+    #[test]
+    fn part_bindings_identify_their_keys() {
+        let st = AppState::load(tmp("bindings"));
+        *st.preset.write() = json!({
+            "groups": [{ "id": "g", "keys": ["KeyJ", "KeyK"] }], "mappings": [],
+            "components": [
+                { "id": "paw", "bindings": [
+                    { "trigger": { "type": "key", "key": "Space" } },
+                    { "trigger": { "type": "combo", "keys": ["ShiftLeft", "KeyA"] } },
+                    { "trigger": { "type": "group", "groupId": "g" } },
+                    { "trigger": { "type": "key", "key": "KeyZ" }, "enabled": false },
+                    { "trigger": { "type": "mouse", "button": "left" } }
+                ] },
+                { "id": "body" }
+            ],
+        });
+        st.rebuild_filter();
+        let f = st.filter.read();
+        for k in ["Space", "ShiftLeft", "KeyA", "KeyJ", "KeyK"] {
+            assert!(f.relevant.contains(k), "{k} should be identified");
+        }
+        assert!(!f.relevant.contains("KeyZ"), "a disabled binding identifies nothing");
+        assert_eq!(f.relevant.len(), 5);
+    }
 }

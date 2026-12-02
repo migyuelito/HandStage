@@ -13,7 +13,10 @@ const IMAGE_FILTER = [{ name: "Images", extensions: ["png", "webp", "gif", "svg"
 
 export function usageOf(id: string, p: Preset): string[] {
   const out: string[] = [];
-  for (const c of p.components) if (c.assetId === id) out.push(`Idle art of “${c.name}”`);
+  for (const c of p.components) {
+    if (c.assetId === id) out.push(`Idle art of “${c.name}”`);
+    for (const b of c.bindings) if (b.assetId === id || b.releaseAssetId === id) out.push(`Binding of “${c.name}”`);
+  }
   for (const m of p.mappings) {
     if (m.assetId === id) out.push(`Mapping “${m.name}”`);
     if (m.releaseAssetId === id) out.push(`Release art of “${m.name}”`);

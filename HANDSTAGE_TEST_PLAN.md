@@ -167,6 +167,17 @@ Full run of all suites; e2e smoke; OBS check (real OBS if installed, otherwise C
 | Keyboard / mouse regression on the new build | mapped Left Shift → `k ShiftLeft 1/0`; unmapped F15 → anonymous `a`; mouse click → `m left` |
 | Not verified | any **physical** tablet or pen; tablet express keys over HID (synthetic pens have none); Settings → Diagnostics pen device list in the real app window (the browser dev mock has no pen fields) |
 
+## R5 results: multiple device bindings (2026-12-01)
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | **157/157 pass** (+11 in `bindings.test.ts`, the feature request's right paw: own art/transition/easing per binding; equal priority → newest wins and falls back on release; higher priority wins regardless of order; added scroll motion stacks; typing overlay independent; modifier pose moves other parts; disabled binding inert; toggle and one-shot per binding; a binding plays an animation; bindings vs Input Mappings by priority; label lights for any binding; unique ids after duplicating; save → load keeps bindings; tie notice; pose/animation delete cascade; rig repair; generator defaults). The old device tests now load the **old single-binding format** and pass unchanged in meaning (migration) |
+| `cargo test --lib` | **27/27 pass** (+1: part bindings identify their keys for key / combo / group triggers; a disabled binding adds nothing; the old `bind` test still passes) |
+| `tsc`, frontend build | pass |
+| Rig Editor (browser, local mode with a copy of your preset; nothing saved) | Right paw: "None yet" + "Also changes this part: Right paw click, Right paw right-click"; **+ Binding** opened the dialog with the part fixed; set Left mouse button, priority 10 → row "Left mouse button · priority 10" and a notice listing it with your two priority-10 mappings; add → 2 rows; switch off → dimmed; delete → 1 row; generated key W: one binding "W · moves, scales · priority 0", pressing W lit it and sank it (3 px, 94 %); no console errors |
+| Data safety | only a copy of your preset was read; your data folder is byte-for-byte unchanged |
+| Not verified | the real app window and OBS (R6 integration) |
+
 ## R4 results: directional controls (2026-12-01)
 
 | Check | Result |

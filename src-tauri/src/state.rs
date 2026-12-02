@@ -384,30 +384,31 @@ impl AppState {
                 groups.insert(g["id"].as_str().unwrap_or(""), keys);
             }
         }
-        if let Some(ms) = preset["mappings"].as_array() {
-            for m in ms {
-                if m["enabled"] == false {
-                    continue;
+        // Input Mappings and part bindings (R5: every part can have several,
+        // each shaped like a mapping) identify the keys their triggers name.
+        let bindings = preset["components"].as_array().into_iter().flatten().flat_map(|c| c["bindings"].as_array().into_iter().flatten());
+        for m in preset["mappings"].as_array().into_iter().flatten().chain(bindings) {
+            if m["enabled"] == false {
+                continue;
+            }
+            let t = &m["trigger"];
+            match t["type"].as_str() {
+                Some("key") => {
+                    if let Some(k) = t["key"].as_str() {
+                        relevant.insert(k.to_string());
+                    }
                 }
-                let t = &m["trigger"];
-                match t["type"].as_str() {
-                    Some("key") => {
-                        if let Some(k) = t["key"].as_str() {
-                            relevant.insert(k.to_string());
-                        }
+                Some("combo") => {
+                    for k in t["keys"].as_array().into_iter().flatten().filter_map(|k| k.as_str()) {
+                        relevant.insert(k.to_string());
                     }
-                    Some("combo") => {
-                        for k in t["keys"].as_array().into_iter().flatten().filter_map(|k| k.as_str()) {
-                            relevant.insert(k.to_string());
-                        }
-                    }
-                    Some("group") => {
-                        if let Some(keys) = groups.get(t["groupId"].as_str().unwrap_or("")) {
-                            relevant.extend(keys.iter().map(|s| s.to_string()));
-                        }
-                    }
-                    _ => {}
                 }
+                Some("group") => {
+                    if let Some(keys) = groups.get(t["groupId"].as_str().unwrap_or("")) {
+                        relevant.extend(keys.iter().map(|s| s.to_string()));
+                    }
+                }
+                _ => {}
             }
         }
         // Hand routing rules of the live view need the identities of their
@@ -433,7 +434,7 @@ impl AppState {
                 }
             }
         }
-        // Parts bound to a key (individual key components) need that key's identity.
+        // Presets saved before R5: parts with one `bind` (until the panel re-saves them).
         for c in preset["components"].as_array().into_iter().flatten() {
             if c["bind"]["kind"] == "key" {
                 if let Some(k) = c["bind"]["code"].as_str() {

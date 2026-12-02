@@ -69,6 +69,7 @@ export function deleteClip(p: Preset, id: string): number {
   p.clips = p.clips.filter((c) => c.id !== id);
   const before = p.mappings.length;
   p.mappings = p.mappings.filter((m) => m.clipId !== id);
+  for (const c of p.components) c.bindings = c.bindings.filter((b) => b.clipId !== id);
   return before - p.mappings.length;
 }
 

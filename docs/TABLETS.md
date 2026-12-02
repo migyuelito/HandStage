@@ -26,7 +26,7 @@ HandStage can show your drawing hand: a stylus that follows the pen across a dra
 | Eraser end / eraser button | Pen or tablet button → *Eraser* |
 | Tablet express keys | Pen or tablet button → *Tablet button 1…8* (only when the tablet reports them as standard HID buttons) |
 
-All of these work as **mapping triggers** (images, poses, animations, hold/one-shot/toggle), as **part bindings** (Rig Editor → Device binding), and the pen as a **hand routing rule** ("The pen is near the drawing tablet" moves a hand to a tablet anchor).
+All of these work as **mapping triggers** (images, poses, animations, hold/one-shot/toggle), as **part bindings** (Rig Editor → Device bindings, several per part), and the pen as a **hand routing rule** ("The pen is near the drawing tablet" moves a hand to a tablet anchor).
 
 **Express keys:** most tablet drivers turn express keys into keyboard shortcuts. Those already work: map the shortcut's key (e.g. Ctrl+Z) like any key.
 

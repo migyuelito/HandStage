@@ -67,6 +67,8 @@ Hotkey, tray and panel actions. `toggleElement`, `toggleLayer` and `resetLayout`
 
 > **Status (Phase 8):** the input abstraction (§2.8) is implemented for pens: `RawEvent::Pen` from a Raw Input digitizer thread (`input/pen.rs`), the `t:"x"` channel, engine pen state, `pen`/`penButton` triggers and bindings, `pen` routing rule, pen follow, tablet generator and pen grip poses. See `docs/TABLETS.md`.
 >
+> **Status (R5):** `Component.bindings` replaces `bind` + `press`: any number of full mappings per part, generated as `bind:<part>:<binding>` and resolved with Input Mappings (D-023); schema v4 migrates old single bindings; the Rust filter reads binding triggers.
+>
 > **Status (R4):** the Rig Editor tree lists siblings front-most first (`treeRows`, display only); attach/detach follow the displayed rows; arrow nudges are screen-space (`rigOps.nudge`, D-022).
 >
 > **Status (R3):** image-only orientation per part (`artRotation`, `artFlipX`, `artFlipY`, D-020) applied last in `cssTransform`; the Rig Editor preview holds routed hands at rest (`Renderer.holdHands`); generated rigs and the sample face across the desk by default (`Facing`, D-021).

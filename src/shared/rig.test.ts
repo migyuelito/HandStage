@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeWorlds, cssTransform, descendants, indexRig, localFromWorld, localToCanvas, repairParents, wouldCycle, worldOf } from "./rig";
-import { defaultComponent, migrateV1, normalizePreset } from "./schema";
+import { defaultComponent, migrateV1, normalizePreset, SCHEMA_VERSION } from "./schema";
 import type { Component } from "./types";
 
 const C = (p: Partial<Component>) => defaultComponent(p);
@@ -100,7 +100,7 @@ describe("schema v1 → v2 migration", () => {
 
   it("keeps every element and layer as components with ids and properties", () => {
     const p = normalizePreset(v1);
-    expect(p.schemaVersion).toBe(3); // always the current version
+    expect(p.schemaVersion).toBe(SCHEMA_VERSION); // always the current version
     expect(p.components.length).toBe(5);
     const hand = p.components.find((c) => c.id === "el")!;
     expect([hand.type, hand.scaleX, hand.scaleY, hand.locked, hand.follow.enabled]).toEqual(["group", -1.5, 1.5, true, true]);

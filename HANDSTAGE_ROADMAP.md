@@ -99,7 +99,8 @@ Four issues found while testing 1.0. Done in small phases, each tested and appro
 **R4 · Directional controls ✅** (2026-12-01). The tree lists siblings front-most first so ↑ moves up and draws on top (D-022); attach / detach follow the rows you see; arrow nudges move in screen space under any parent.
 *Acceptance:* ↑/↓ move the row and the draw order the same way; attach indents in place; detach lands above the old parent and keeps drawing over it; nudges move exactly the arrow's direction under rotated, mirrored and scaled parents.
 
-**R5 · Multiple device bindings ⬜.** `bind` → list of bindings (full mapping triggers, behaviour, art/move/pose/clip, priority, transition, easing, on/off), each a generated mapping; migration of single bindings; compact list UI with conflict hints.
+**R5 · Multiple device bindings ✅** (2026-12-01). `Component.bindings`: any number of full mappings per part (D-023), schema v4 migration of single bindings, Rust key identities for bindings, Rig Editor list + dialog (reusing the mapping editor), priority-tie notice, "also changes this part" summary.
+*Acceptance:* the feature request's right paw (click, right-click, scroll, typing overlay, modifier pose) works on one part with predictable conflicts; old single-binding presets behave as before; bindings survive save/load and duplication with unique ids.
 
 **R6 · Integration testing ⬜.** All four together: art swaps after anchors, moving parts, canvas size, keyboard ↔ mouse, simultaneous inputs, existing presets, OBS and Live Preview.
 

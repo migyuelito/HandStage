@@ -6,6 +6,9 @@ import type {
 } from "./types";
 import { repairParents } from "./rig";
 
+/** Current preset format: 3 = anchors with targets (R2), 4 = a list of bindings per part (R5). */
+export const SCHEMA_VERSION = 4;
+
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 const num = (v: unknown, d: number, min = -Infinity, max = Infinity) =>
@@ -79,15 +82,17 @@ export function defaultComponent(partial: Partial<Component> = {}): Component {
   return normalizeComponent({ id: uid(), name: "Component", type: "sprite", ...partial });
 }
 
-export function normalizeComponent(c: any): Component {
+/** `scrollMs`: the preset's scroll display time, used to convert a pre-R5 wheel binding exactly. */
+export function normalizeComponent(c: any, scrollMs = 260): Component {
   const o = obj(c);
+  const id = str(o.id) || uid();
   const f = obj(o.follow);
   const inh = obj(o.inherit);
   const x = num(o.x, 0), y = num(o.y, 0), rotation = num(o.rotation, 0, -3600, 3600);
   const scaleX = scaleNum(o.scaleX, 1), scaleY = scaleNum(o.scaleY, 1);
   const h = obj(o.home);
   return {
-    id: str(o.id) || uid(),
+    id,
     name: str(o.name, "Component"),
     type: str(o.type, "sprite") || "sprite",
     parentId: strOrNull(o.parentId),
@@ -116,10 +121,36 @@ export function normalizeComponent(c: any): Component {
       tilt: num(f.tilt, 0, -2, 2),
       pressure: num(f.pressure, 0, -500, 500),
     },
-    bind: normalizeBind(o.bind),
-    press: normalizePress(o.press),
+    bindings: Array.isArray(o.bindings)
+      ? o.bindings.map((b: unknown) => ({ ...normalizeMapping(b), componentId: id }))
+      : legacyBinding(o, id, scrollMs),
     label: o.label ? normalizeLabel(o.label) : null,
   };
+}
+
+/**
+ * Pre-R5 parts had one binding (`bind` + `press`); it becomes the first entry
+ * of `bindings` and behaves exactly as before (hold; the wheel plays for the
+ * preset's scroll time). Its id is fixed so every overlay converts it alike.
+ */
+function legacyBinding(o: Record<string, any>, componentId: string, scrollMs: number): Mapping[] {
+  const b = normalizeBind(o.bind);
+  if (!b) return [];
+  const pr = normalizePress(o.press);
+  const trigger: Trigger =
+    b.kind === "key" ? { type: "key", key: b.code }
+    : b.kind === "mouse" ? (b.button === "any" ? { type: "mouseAny" } : { type: "mouse", button: b.button })
+    : b.kind === "pen" ? { type: "pen", state: b.state, minPressure: b.minPressure }
+    : b.kind === "penButton" ? { type: "penButton", button: b.button }
+    : { type: "wheel", dir: b.dir };
+  const wheel = b.kind === "wheel";
+  return [{
+    ...normalizeMapping({ id: "main", name: "Press" }),
+    trigger, componentId, assetId: pr.assetId, keepImage: pr.mode === "replace" && pr.keepImage, mode: pr.mode,
+    behavior: wheel ? "oneshot" : "hold", duration: wheel ? scrollMs : 0, priority: pr.priority, loop: true,
+    offsetX: pr.dx, offsetY: pr.dy, rotate: pr.rotation, scale: pr.scale, transitionMs: pr.transitionMs, easing: pr.easing,
+    releaseAssetId: pr.releaseAssetId, releaseMs: pr.releaseMs,
+  }];
 }
 
 export function normalizeBind(b: unknown): DeviceBind | null {
@@ -202,9 +233,9 @@ export function migrateV1(o: Record<string, any>): Record<string, any> {
   return { ...rest, components, mappings };
 }
 
-export function normalizeComponents(list: unknown): Component[] {
+export function normalizeComponents(list: unknown, scrollMs = 260): Component[] {
   const seen = new Set<string>();
-  const comps = arr(list).map(normalizeComponent).filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
+  const comps = arr(list).map((c) => normalizeComponent(c, scrollMs)).filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
   return repairParents(comps);
 }
 
@@ -351,12 +382,13 @@ export function normalizePreset(p: any): Preset {
   if (!views.length) views = [{ id: "main", name: "Main", kind: "top" }];
   const activeViewId = views.some((v) => v.id === str(o.activeViewId)) ? str(o.activeViewId) : str(views[0].id);
   const vt = obj(o.viewTransition);
-  const components = normalizeComponents(o.components);
+  const scrollMs = normalizeMouse(o.mouse).scrollMs;
+  const components = normalizeComponents(o.components, scrollMs);
   return {
     id: str(o.id) || uid(),
     name: str(o.name, "Preset"),
-    schemaVersion: 3,
-    views: views.map((v) => normalizeView(v, v.id === activeViewId, canvas)),
+    schemaVersion: SCHEMA_VERSION,
+    views: views.map((v) => normalizeView(v, v.id === activeViewId, canvas, scrollMs)),
     activeViewId,
     viewTransition: { type: vt.type === "fade" ? "fade" : "cut", ms: num(vt.ms, 250, 0, 5000) },
     canvas,
@@ -378,11 +410,11 @@ function normalizeCanvas(c: unknown) {
   return { width: num(o.width, 1280, 64, 7680), height: num(o.height, 720, 64, 4320) };
 }
 
-export function normalizeView(v: any, isActive: boolean, fallbackCanvas = { width: 1280, height: 720 }): View {
+export function normalizeView(v: any, isActive: boolean, fallbackCanvas = { width: 1280, height: 720 }, scrollMs = 260): View {
   const o = obj(v);
   const base: View = { id: str(o.id) || uid(), name: str(o.name, "View"), kind: ["top", "front", "custom"].includes(o.kind) ? o.kind : "custom" };
   if (isActive) return base; // its rig is the preset top level
-  const components = normalizeComponents(o.components);
+  const components = normalizeComponents(o.components, scrollMs);
   return {
     ...base,
     canvas: o.canvas ? normalizeCanvas(o.canvas) : { ...fallbackCanvas },

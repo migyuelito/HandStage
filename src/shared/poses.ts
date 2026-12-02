@@ -72,6 +72,7 @@ export function deletePose(p: Preset, poseId: string): number {
   p.poses = p.poses.filter((x) => x.id !== poseId);
   const before = p.mappings.length;
   p.mappings = p.mappings.filter((m) => m.poseId !== poseId);
+  for (const c of p.components) c.bindings = c.bindings.filter((b) => b.poseId !== poseId);
   return before - p.mappings.length;
 }
 

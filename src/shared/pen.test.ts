@@ -161,8 +161,9 @@ describe("schema", () => {
       mappings: [{ id: "m", componentId: "a", trigger: { type: "pen", state: "bogus", minPressure: 5 } }],
     });
     expect(p.components[0].follow).toMatchObject({ source: "pen", tilt: 0.5, pressure: 4 });
-    expect(p.components[0].bind).toEqual({ kind: "pen", state: "contact", minPressure: 0.7 });
-    expect(p.components[1].bind).toEqual({ kind: "penButton", button: "tablet3" });
+    // pre-R5 single bindings migrate into the bindings list
+    expect(p.components[0].bindings[0].trigger).toEqual({ type: "pen", state: "contact", minPressure: 0.7 });
+    expect(p.components[1].bindings[0].trigger).toEqual({ type: "penButton", button: "tablet3" });
     expect(p.mappings[0].trigger).toEqual({ type: "pen", state: "near", minPressure: 1 });
   });
 });

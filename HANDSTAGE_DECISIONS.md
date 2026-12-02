@@ -51,6 +51,12 @@ Format: **Decision** · Reasoning · Alternatives · Consequences. Status: *Prop
 - **Alternatives:** implement routing as high-priority mappings with offsets (no memory of where the hand is, no interruption handling).
 - **Consequences:** `Engine` gains a `hands` module and `busy()` accounts for tweens. Every reset path calls `hands.recover()`.
 
+### D-023 · A part has a list of bindings, each a full mapping · *Accepted, implemented (R5); supersedes the single `bind` of D-017*
+- **Why:** one `bind` + `press` per part couldn't express "left click → click art, right click → other art, wheel → scroll motion, typing → overlay, modifiers → pose" on one paw.
+- **How:** `Component.bindings: Mapping[]` (componentId always the part). The engine turns each into `bind:<part>:<binding>` (D-017 still holds: generated mappings, one code path), so conflicts follow the existing rules. The panel edits them with the same `MappingEditor` as Input Mappings. Rust identifies keys from binding triggers like mapping triggers (D-007).
+- **Alternatives:** a list of the old `{bind, press}` pairs (no poses, animations, behaviours, groups or combos); moving bindings into Input Mappings (a generated keyboard would flood that page with 100+ entries and lose the "travels with the part" property).
+- **Consequences:** schema v4; the old single binding migrates to the first entry with id `main`; `DeviceBind` / `PressState` remain only to read old presets.
+
 ### D-022 · The component tree lists front-most parts first; arrow keys move parts on screen · *Accepted, implemented (R4)*
 - **Why:** the tree showed siblings in drawing order (back-most first), so "Move up (draw on top)" moved the row down. Arrow nudges changed the parent-space X/Y, so under a rotated or mirrored parent they went the wrong way, unlike canvas dragging.
 - **How:** `treeRows` walks the tree with siblings reversed (display only; `Preset.components` order is still draw order, nothing migrates). `indent` attaches to the sibling shown above (the next one in draw order) as its back-most child so the row stays put; `outdent` keeps placing the part right in front of its old parent (it keeps drawing over it, so it shows just above it). `nudge` converts a screen delta with `localFromWorld`, like dragging.
@@ -86,7 +92,7 @@ Format: **Decision** · Reasoning · Alternatives · Consequences. Status: *Prop
 - **Alternatives:** views as separate presets (switching would reset themes/held state and duplicate groups/themes; rejected).
 - **Consequences:** `views[]` holds components, mappings, poses, hands and anchors. Groups/zones, themes, mouse calibration and hotkeys stay preset-wide. Per-view canvas size, so the OBS source size can differ per view (documented).
 
-### D-017 · Device bindings are generated mappings · *Accepted (Phase 5)*
+### D-017 · Device bindings are generated mappings · *Accepted (Phase 5); since R5 a part has several (D-023)*
 - **Decision:** a part's `bind` + `press` state is turned into an ordinary mapping (`bind:<partId>`) when the preset loads.
 - **Why:** bound parts then get everything mappings already have (hold/one-shot, release frames, transitions, overlays, themes, pins, priorities against your own mappings) with no second code path. A 104-key keyboard needs no stored mappings.
 - **Consequences:** `Engine.mappings` = stored + generated. Rust identifies keys bound to parts (D-007). Labels render as separate DOM nodes above each part.

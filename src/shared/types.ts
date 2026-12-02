@@ -102,7 +102,7 @@ export interface Inherit {
   opacity: boolean;
 }
 
-/** Ties a part to a device input so it reacts by itself (a key, a mouse button, the wheel). */
+/** Pre-R5 single binding (read only to migrate old presets into Component.bindings). */
 export type DeviceBind =
   | { kind: "key"; code: string }
   | { kind: "mouse"; button: MouseButton | "any" }
@@ -110,7 +110,7 @@ export type DeviceBind =
   | { kind: "pen"; state: PenState; minPressure: number }
   | { kind: "penButton"; button: string };
 
-/** How a bound part looks while its input is pressed (and briefly after release). */
+/** Pre-R5 press state of the single binding (read only to migrate old presets). */
 export interface PressState {
   /** Image while pressed (ignored when keepImage). */
   assetId: string | null;
@@ -190,9 +190,14 @@ export interface Component {
   attachPoints: AttachPoint[];
   home: { x: number; y: number; rotation: number; scaleX: number; scaleY: number };
   follow: FollowSettings;
-  /** Device input this part reacts to by itself (null = none). */
-  bind: DeviceBind | null;
-  press: PressState;
+  /**
+   * The part's own reactions to inputs (R5): any number, each a full mapping
+   * (trigger, hold / one-shot / toggle, art / movement / pose / animation,
+   * priority, transition, easing, release frame, on/off) whose componentId is
+   * always this part. They travel with the part (duplicate, export, delete)
+   * and resolve together with Input Mappings by the usual rules.
+   */
+  bindings: Mapping[];
   label: PartLabel | null;
 }
 
