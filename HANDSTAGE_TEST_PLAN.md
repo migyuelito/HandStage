@@ -167,6 +167,18 @@ Full run of all suites; e2e smoke; OBS check (real OBS if installed, otherwise C
 | Keyboard / mouse regression on the new build | mapped Left Shift → `k ShiftLeft 1/0`; unmapped F15 → anonymous `a`; mouse click → `m left` |
 | Not verified | any **physical** tablet or pen; tablet express keys over HID (synthetic pens have none); Settings → Diagnostics pen device list in the real app window (the browser dev mock has no pen fields) |
 
+## R6 results: integration (2026-12-01)
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | **164/164 pass** (+7 in `integration.test.ts`: keyboard ↔ mouse travel between part anchors with bindings active and the mouse static; simultaneous clicks, scroll and typing; nudged/moved keyboard carries its anchor and the paw on it; art swap + theme + canvas resize change nothing, theme swaps binding art; re-parent / group / reorder keep anchor positions; old preset behaves the same across save → load; generated parts keep one press binding) |
+| `cargo test --lib` | 27/27 pass |
+| Your preset (one-off script through the current code) | format 2 → 4, 9 parts / 17 mappings / 0 bindings, anchors at exactly the old canvas points (1100, 630) and (800, 590), no rig problems, input sequence without errors |
+| Real app (dev build) + WebSocket observer + real input into a private test window | **old-format preset:** `k KeyJ` (old `bind`), `k KeyL` (mapping), M/Q anonymous, `m left`, `w down`. **New-format preset:** `k KeyJ`, `k KeyK` (zone), `k KeyM` (binding only), Q anonymous. **Your preset:** `k KeyW`, `k KeyJ`, `k KeyQ` |
+| Overlay page (built-in browser, same code as the OBS Browser Source) | new-format preset: schema 4, anchors on parts, 4 binding mappings; real J → paw to (540, 420) at −8° (anchor on the keyboard part), click → back to the mouse part; 2 flipped sprites; bindings fired: M sparkle, scroll, click (paw) + glow (mouse body) together. Your preset: converted to schema 4, mappings fired, no console errors |
+| Data safety | byte-for-byte identical afterwards (test presets removed, settings and auto-backups restored) |
+| Not verified | OBS itself (not running); the Tauri panel window; physical tablets (unchanged from Phase 8) |
+
 ## R5 results: multiple device bindings (2026-12-01)
 
 | Check | Result |

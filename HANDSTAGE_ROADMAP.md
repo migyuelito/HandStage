@@ -102,7 +102,7 @@ Four issues found while testing 1.0. Done in small phases, each tested and appro
 **R5 · Multiple device bindings ✅** (2026-12-01). `Component.bindings`: any number of full mappings per part (D-023), schema v4 migration of single bindings, Rust key identities for bindings, Rig Editor list + dialog (reusing the mapping editor), priority-tie notice, "also changes this part" summary.
 *Acceptance:* the feature request's right paw (click, right-click, scroll, typing overlay, modifier pose) works on one part with predictable conflicts; old single-binding presets behave as before; bindings survive save/load and duplication with unique ids.
 
-**R6 · Integration testing ⬜.** All four together: art swaps after anchors, moving parts, canvas size, keyboard ↔ mouse, simultaneous inputs, existing presets, OBS and Live Preview.
+**R6 · Integration testing ✅** (2026-12-01). Automated integration suite on a streamer-style rig; your preset checked through the current code; real app with old- and new-format test presets and real input (privacy filter, routing to part anchors, image flips, several bindings); overlay page checked. OBS itself not running, so not checked. **The refinement round is complete.**
 
 ---
 

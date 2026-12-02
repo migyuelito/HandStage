@@ -1,11 +1,23 @@
 # HandStage — Progress
 
-Last updated: 2026-12-01 · **Refinement round, R5 (Multiple device bindings): complete, awaiting review.** R4 approved and committed (`7c5c7eb`).
+Last updated: 2026-12-01 · **Refinement round, R6 (Integration testing): complete, awaiting review; R1–R5 approved.** R5 approved and committed (`3bc9e5e`).
 
 ## Refinement round (feedback on 1.0)
 R1 investigation → R2 anchors → R3 orientation and transforms → R4 directional controls → R5 multiple device bindings → R6 integration testing. Root causes and the plan are in `HANDSTAGE_ROADMAP.md` → "Refinement round".
 
-### R5 — Multiple device bindings ✅
+### R6 — Integration testing ✅
+| Check | Result |
+|---|---|
+| Automated integration tests (`integration.test.ts`, 7): a streamer-style rig (generated keyboard + mouse facing across the desk, routed paw with anchors on those parts, image flip, four bindings on the paw) | keyboard ↔ mouse travel between part anchors while bindings keep working and the mouse never moves; simultaneous clicks / scroll / typing resolve predictably; nudging or moving the keyboard carries its anchor and a paw sitting there; art swaps, theme switch and canvas resize move nothing (themes swap binding art too); re-parenting / grouping / reordering keep anchors on screen; an old preset behaves the same before and after save → load; generated parts keep one press binding |
+| Your real preset through the current code (one-off, read only) | format 2 → 4; 9 parts, 17 mappings, 0 bindings kept; both anchors resolve to exactly the canvas points the old version used; no rig problems; typing / clicking / scrolling / manual trigger / reset run without errors |
+| Real app (dev build), **old-format** test preset (single `bind`, absolute anchors) + real keyboard/mouse input | J (bound the old way) and L (mapped) identified, M and Q anonymous; click and scroll broadcast |
+| Real app, **new-format** test preset (anchors on parts, image flips, 4 bindings on 2 parts) | J and K (zone) and **M (used only by a part binding)** identified, Q anonymous; overlay page: paw travelled to the anchor on the keyboard part, (540, 420) at −8°, and back to the mouse-part anchor after a click; keyboard and mouse art drawn flipped; M sparkle, scroll motion, and one click firing two bindings on two parts |
+| Real app, **your Sample Paws** preset | overlay converts it to format 4 with anchors unchanged; W, J, Q identified (used by your mappings/zones); W reach, left-side keys, right paw click and scroll mappings fired; no console errors |
+| Data safety | backed up first; two test presets added and removed; settings restored; the dev runs' auto-backup rotations undone; data folder byte-for-byte identical afterwards |
+
+**R6 notes:** OBS was not running, so OBS itself wasn't checked; the overlay page it loads was (same code). The real Tauri panel window wasn't driven (the browser panel checks used local mode). In the first input run the private test window may not have had focus, so four letters (j, m, l, q) may have gone to the window that had focus; later runs click into the test window first and refuse to type unless it has focus.
+
+### R5 — Multiple device bindings ✅ (approved, `3bc9e5e`)
 | Item | Where | Verified by |
 |---|---|---|
 | `Component.bind` + `press` (one slot) → `Component.bindings: Mapping[]`: any number per part, each a full mapping (any trigger incl. key groups, any key, combos, pen; hold / one-shot / toggle; art, overlay, added motion, pose or animation; priority; transition; easing; release frame; theme; on/off) whose target is always its part (D-023) | `types.ts` | unit tests |
@@ -223,7 +235,7 @@ Rig export extras (P7).
 None found. All 30 pre-existing tests pass unchanged in meaning (engine tests were ported to component ids). The renderer comparison against the previous commit matched to the pixel, and hotkeys, overlay connection and live config work end to end.
 
 ## Testing status
-157 TypeScript tests (engine 19, rig 15, rig operations 12, views 7, poses 9, hands 19, devices 12, clips 14, rig health 4, pen 10, anchors 16, orientation 9, bindings 11) · 27 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
+164 TypeScript tests (engine 19, rig 15, rig operations 12, views 7, poses 9, hands 19, devices 12, clips 14, rig health 4, pen 10, anchors 16, orientation 9, bindings 11, integration 7) · 27 Rust tests · release build OK · end-to-end results in `HANDSTAGE_TEST_PLAN.md`.
 
 ## Known limitations (new this phase)
 Transforms compose without shear; attachment points carry position only (no rotation); art-less groups show their canvas box only when selected. Full list in docs/LIMITATIONS.md.
