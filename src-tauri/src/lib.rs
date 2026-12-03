@@ -36,6 +36,8 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .setup(|app| {
             let data_dir = app.path().app_data_dir().expect("no app data dir");
@@ -123,6 +125,7 @@ pub fn run() {
             commands::delete_assets,
             commands::save_library,
             commands::create_backup,
+            commands::backup_before_update,
             commands::restore_backup,
             commands::factory_reset,
         ])

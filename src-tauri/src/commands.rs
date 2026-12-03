@@ -643,6 +643,12 @@ pub fn create_backup(state: State<Shared>, dest: Option<String>) -> CmdResult<St
     Ok(path.to_string_lossy().to_string())
 }
 
+/// Called by the panel right before an in-app update installs (D-024).
+#[tauri::command]
+pub fn backup_before_update(state: State<Shared>) -> CmdResult<String> {
+    make_backup(&state, "before-update").map(|p| p.to_string_lossy().to_string()).map_err(err)
+}
+
 /// Restores a backup zip. The current state is backed up first.
 #[tauri::command]
 pub fn restore_backup(state: State<Shared>, path: String) -> CmdResult<()> {

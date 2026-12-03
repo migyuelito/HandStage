@@ -28,6 +28,8 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 mime_guess = "2"
 anyhow = "1"
 futures-util = "0.3"
+tauri-plugin-updater = "2.14.1"
+tauri-plugin-process = "2.4.0"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [

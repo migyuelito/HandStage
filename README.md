@@ -18,7 +18,7 @@ A lightweight Windows app for VTubers that shows your **hands at work** in a tra
 ![Rust](https://img.shields.io/badge/Rust-backend-000000?logo=rust&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
-![Offline](https://img.shields.io/badge/100%25-offline-2ea44f)
+![Local only](https://img.shields.io/badge/runs-local%20only-2ea44f)
 ![No telemetry](https://img.shields.io/badge/telemetry-none-2ea44f)
 
 **New in 1.1.0:** folders in Input Mapping, an Animation Travel Lock so paws arrive before they press, and a pixel ruler with live coordinates on every canvas. See the **[Changelog](CHANGELOG.md)**.
@@ -129,6 +129,10 @@ Requires Windows 10 or 11 (64-bit). WebView2 is already part of Windows.
 
 ### Updating from an older version
 
+From 1.2.0 on, HandStage can update itself: a banner offers new versions (or use **Settings → Updates → Check for updates**), and **Update now** makes a backup, installs and restarts in a few seconds. Updates are signature-checked and never install without your click.
+
+To update an older version (1.1.0 or earlier) by hand:
+
 Download the new **`HandStage_x.y.z_x64-setup.exe`** from **[Releases](https://github.com/migyuelito/HandStage/releases/latest)** and run it. There's no need to uninstall first.
 
 - If HandStage is running, quit it first: right-click the tray icon → **Quit HandStage**. Closing the window only hides it to the tray.
@@ -192,7 +196,7 @@ HandStage is a **visual input tracker, not a keylogger**.
 - **Privacy mode** makes every key anonymous. **Excluded keys** and **mute combos** (e.g. hold Ctrl+Alt) silence tracking completely.
 - **Emergency stop** halts all tracking instantly.
 - Pen input is a live state only (near, touching, pressure, tilt, buttons, position on the tablet), never recorded. Privacy mode leaves the pen position out.
-- Nothing leaves your PC. The overlay server listens on `127.0.0.1` only, requires a private token, and rejects foreign `Host` headers. There are no accounts, analytics, telemetry or cloud services.
+- Nothing leaves your PC. The overlay server listens on `127.0.0.1` only, requires a private token, and rejects foreign `Host` headers. There are no accounts, analytics, telemetry or cloud services. The only time HandStage goes online is to check GitHub for updates, and only if you said yes (it asks once; change it in **Settings → Updates**). That check sends your IP address and HandStage version, nothing else.
 - The global input hooks are removed when HandStage exits.
 
 ---

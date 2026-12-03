@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { FolderOpen, Archive, RotateCcw, ShieldCheck, Plus, X, Copy, RefreshCw, AlertTriangle } from "lucide-react";
+import { FolderOpen, Archive, RotateCcw, ShieldCheck, Plus, X, Copy, RefreshCw, AlertTriangle, Download } from "lucide-react";
+import { useUpdates } from "../updates";
 import { api, errText, type DiagEntry, type Status } from "../api";
 import { Card, ConfirmButton, Field, KeyChip, KeyCapture, NumberInput, Toggle } from "../components/ui";
 import { useStore } from "../store";
@@ -15,6 +16,7 @@ export function SettingsPage() {
   const [port, setPort] = useState(settings?.port ?? 47913);
   const [diag, setDiag] = useState<{ status: Status; log: DiagEntry[] } | null>(null);
 
+  const upd = useUpdates();
   const loadDiag = () => api.diagnostics().then(setDiag).catch(() => {});
   useEffect(() => {
     api.getAutostart().then(setAutostart).catch(() => {});
@@ -27,7 +29,7 @@ export function SettingsPage() {
   return (
     <div>
       <div className="page-head">
-        <div><h1>Settings</h1><p className="sub">Everything is stored locally on this PC. HandStage never connects to the internet.</p></div>
+        <div><h1>Settings</h1><p className="sub">Everything is stored locally on this PC. HandStage only goes online to check for updates, and only if you allow it.</p></div>
       </div>
       <div className="settings-grid">
         <Card title="Input tracking">
@@ -93,6 +95,25 @@ export function SettingsPage() {
             <Toggle label="Launch HandStage when Windows starts" checked={autostart} onChange={async (v) => { try { await api.setAutostart(v); setAutostart(v); } catch (e) { toast(errText(e), "error"); } }} />
             <Toggle label="Start minimized to tray" checked={settings.startMinimized} onChange={(v) => patchSettings({ startMinimized: v })} />
             <Toggle label="Closing the window keeps HandStage running in the tray" hint="Quit from the tray icon menu." checked={settings.closeToTray} onChange={(v) => patchSettings({ closeToTray: v })} />
+          </div>
+        </Card>
+
+        <Card title="Updates">
+          <p className="hint">You have HandStage <b>{diag?.status.version ?? "…"}</b>. Updates come from the official GitHub releases and are signature-checked before they install. Nothing installs without you clicking Update now.</p>
+          <Toggle label="Check for updates automatically" hint="Once a day at startup. The check sends only your IP address and HandStage version to GitHub."
+            checked={settings.updateCheck === "on"} onChange={(v) => patchSettings({ updateCheck: v ? "on" : "off" })} />
+          <div className="row gap wrap">
+            <button className="btn" disabled={upd.phase === "checking" || upd.phase === "downloading"} onClick={() => void upd.checkNow()}>
+              <RefreshCw size={15} /> {upd.phase === "checking" ? "Checking…" : "Check for updates"}
+            </button>
+            {upd.phase === "available" && upd.update && <button className="btn primary" onClick={() => void upd.install()}><Download size={15} /> Update to {upd.update.version}</button>}
+            <span className="hint">
+              {upd.phase === "none" && "You're up to date."}
+              {upd.phase === "available" && upd.update && `Version ${upd.update.version} is available.`}
+              {upd.phase === "downloading" && "Downloading…"}
+              {upd.phase === "error" && `Couldn't check for updates: ${upd.error}`}
+              {upd.phase === "idle" && settings.lastUpdateCheck > 0 && `Last automatic check: ${new Date(settings.lastUpdateCheck * 1000).toLocaleString()}`}
+            </span>
           </div>
         </Card>
 

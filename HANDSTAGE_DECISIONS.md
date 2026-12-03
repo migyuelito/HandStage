@@ -129,3 +129,15 @@ Format: **Decision** · Reasoning · Alternatives · Consequences. Status: *Prop
 ### D-014 · Per-target mapping index · *Accepted, implemented (Phase 1)*
 - **Why:** current per-frame cost is O(layers × mappings); key rigs make that 100 × 100+.
 - **Consequences:** an index is built in `setPreset`; resolution touches only contributions for that component.
+
+### D-024 · In-app updates: ask once before checking automatically · *Accepted (1.2.0 plan, 2026-12-03)*
+- **Why:** an update check is the app's first contact with the internet (GitHub sees the IP address and version), and HandStage promises "offline, no telemetry".
+- **How:** `Settings.updateCheck` = `"ask" | "on" | "off"` (default `"ask"`). The first start asks once and remembers the answer; "on" checks at most once a day; **Settings → Check for updates** always works. Updates never install by themselves, and the banner stays hidden in stream-safe mode.
+
+### D-025 · Update signing key: password manager plus an offline backup · *Accepted (1.2.0 plan, 2026-12-03)*
+- **Why:** every update must be signed. A lost key stops updates for everyone (they would have to reinstall by hand); a leaked key would let someone sign a fake update.
+- **How:** the private key and its password stay off the repo and off any CI. The public key is committed in `tauri.conf.json`. The release script reads the key from `TAURI_SIGNING_PRIVATE_KEY(_PATH)` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+
+### D-026 · Releases are built locally with a script, then uploaded by hand · *Accepted (1.2.0 plan, 2026-12-03)*
+- **Why:** this is closest to today's process and needs no CI secrets. GitHub Actions can come later.
+- **How:** `scripts/release.mjs` checks that the version and changelog agree, runs a signed `tauri build`, and writes `latest.json`. The installer, its `.sig` and `latest.json` are attached to the GitHub release. The updater reads `releases/latest/download/latest.json`.

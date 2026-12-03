@@ -54,6 +54,7 @@ export const api = {
   replaceAssetFiles: (id: string, paths: string[]) => invoke<Asset>("replace_asset_files", { id, paths }),
   deleteAssets: (ids: string[]) => invoke<void>("delete_assets", { ids }),
   saveLibrary: (library: Library) => invoke<void>("save_library", { library }),
+  backupBeforeUpdate: () => invoke<string>("backup_before_update"),
   createBackup: (dest?: string) => invoke<string>("create_backup", { dest: dest ?? null }),
   restoreBackup: (path: string) => invoke<void>("restore_backup", { path }),
   factoryReset: () => invoke<void>("factory_reset"),

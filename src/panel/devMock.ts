@@ -22,7 +22,7 @@ export function installDevMock() {
   let settings: any = {
     port, token, activePresetId: "", trackingPaused: false, keyboardEnabled: true, mouseButtonsEnabled: true,
     mouseMoveEnabled: true, scrollEnabled: true, overlayVisible: true, animationsEnabled: true, privacyMode: false,
-    excludedKeys: [], excludedCombos: [], mousePosHz: 60, startMinimized: false, closeToTray: true, uiTheme: "dark",
+    excludedKeys: [], excludedCombos: [], mousePosHz: 60, startMinimized: false, closeToTray: true, uiTheme: "dark", updateCheck: "ask", lastUpdateCheck: 0,
     hotkeys: [
       { id: "a", keys: ["Control", "Shift", "F9"], action: "toggleOverlay", enabled: true },
       { id: "b", keys: ["Control", "Shift", "F12"], action: "emergencyStop", enabled: true },

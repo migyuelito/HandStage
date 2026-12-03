@@ -468,6 +468,10 @@ export interface Settings {
   startMinimized: boolean;
   closeToTray: boolean;
   uiTheme: string;
+  /** Automatic update checks: ask once, at most daily, or never (the manual button always works). */
+  updateCheck: "ask" | "on" | "off";
+  /** Unix seconds of the last automatic check. */
+  lastUpdateCheck: number;
 }
 
 /** Subset of settings the overlay needs (sent over the WebSocket). */
