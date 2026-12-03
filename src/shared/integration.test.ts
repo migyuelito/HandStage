@@ -56,18 +56,20 @@ describe("all four systems together", () => {
     expect(kb.x).toBeGreaterThan(at(p, h.anchors[1].partId!).x); // right of the keyboard's centre
     expect(e.resolve("paw-art", "paw-idle", 400).overlays.filter((o) => o.visible).map((o) => o.assetId)).toEqual(["sparkles"]);
     e.handle({ type: "key", code: "KeyJ", down: false }, 410);
-    // a click: back to the mouse, and the click binding shows during the trip
+    // a click: back to the mouse; the click binding waits for the paw to arrive (Animation Travel Lock)
     e.handle({ type: "mouse", button: "left", down: true }, 1000);
     run(e, 1000, 1100);
-    expect(e.resolve("paw-art", "paw-idle", 1100).base.assetId).toBe("click");
+    expect(e.resolve("paw-art", "paw-idle", 1100).base.assetId).toBe("paw-idle");
     expect(e.handPose("paw")!.x).toBeGreaterThan(kb.x);
     run(e, 1100, 1400);
     near(e.handPose("paw")!, home);
+    expect(e.resolve("paw-art", "paw-idle", 1400).base.assetId).toBe("click"); // still held on arrival
     expect(e.handPose(mouse)).toBeUndefined(); // the mouse group is not routed: it stays at its layout pose
   });
 
   it("simultaneous inputs: bindings resolve by priority / newest, scroll motion stacks, routing follows the newest device", () => {
     const { p } = studio();
+    p.animation.travelLock = false; // resolution rules only (the key press below sends the paw travelling)
     const e = new Engine();
     e.setPreset(p, LIB, 0);
     e.handle({ type: "mouse", button: "left", down: true }, 0);

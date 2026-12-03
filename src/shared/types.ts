@@ -68,6 +68,17 @@ export interface Mapping {
   /** Optional image shown briefly after a held input is released. */
   releaseAssetId: string | null;
   releaseMs: number;
+  /** Organisational folder in the Input Mapping list (null = unorganised). Never changes behaviour. */
+  folderId: string | null;
+}
+
+/** A folder in the Input Mapping list: organisation only, unrelated to key groups. */
+export interface MappingFolder {
+  id: string;
+  name: string;
+  /** Nesting (null = top level). */
+  parentId: string | null;
+  collapsed: boolean;
 }
 
 export interface FollowSettings {
@@ -256,6 +267,8 @@ export interface RouteRule {
   holdMs: number;
   durationMs: number;
   easing: Easing;
+  /** Hold the hand's interaction animations while it travels for this rule: follow the preset setting, or always / never. */
+  travelLock: "inherit" | "on" | "off";
 }
 
 /** A hand that moves between devices / zones. Belongs to a view. */
@@ -393,8 +406,11 @@ export interface Preset {
   hands: HandDef[];
   /** Animation clips of the active view. */
   clips: Clip[];
-  animation: { speed: number };
+  /** travelLock: hold a routed hand's interaction animations (press, click…) until it arrives at its anchor. */
+  animation: { speed: number; travelLock: boolean };
   mouse: MouseConfig;
+  /** Input Mapping folders (shared by every view; organisation only). */
+  mappingFolders: MappingFolder[];
 }
 
 export type AssetKind = "image" | "frames" | "spritesheet";

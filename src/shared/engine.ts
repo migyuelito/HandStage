@@ -12,7 +12,7 @@
 // Art sets swap asset ids at the very end, so one mapping works for every set.
 
 import { anchorPoses, HandController, type HandPose } from "./hands";
-import { computeWorlds, indexRig } from "./rig";
+import { computeWorlds, descendants, indexRig } from "./rig";
 import { clipTime, sampleTrack, type ClipSample } from "./clips";
 import type { Asset, Clip, ClipTrack, Component, Easing, InputEvent, Library, LiveSettings, Mapping, Preset, Trigger } from "./types";
 
@@ -125,6 +125,10 @@ export class Engine {
   /** Preview-only: mappings forced on without any input (never set in the OBS overlay). */
   pinned = new Set<string>();
   private groupKeys = new Map<string, Set<string>>();
+  /** mappingId -> the hands whose parts it animates (Animation Travel Lock); "hand" triggers are travel poses, never listed. */
+  private lockHands = new Map<string, HandController[]>();
+  /** Hands travelling with their interaction animations held this frame. */
+  private lockedHands = new Set<HandController>();
   /**
    * componentId -> everything that can change it, built once per config and
    * sorted by priority: direct mappings, plus one entry per part of each pose
@@ -175,6 +179,17 @@ export class Engine {
       if (c) { c.setPoses(h, poses); return [h.id, c]; }
       return [h.id, new HandController(h, poses)];
     }));
+    // Which mappings are a hand's interaction animations (they touch the hand part or anything attached to it)
+    const handOf = new Map<string, HandController>();
+    for (const h of this.hands.values()) if (rig.byId.has(h.def.componentId)) for (const id of [h.def.componentId, ...descendants(rig, h.def.componentId)]) if (!handOf.has(id)) handOf.set(id, h);
+    this.lockHands = new Map();
+    for (const m of this.mappings) {
+      if (m.trigger.type === "hand") continue;
+      const parts = m.clipId ? this.clips.get(m.clipId)?.tracks.map((t) => t.componentId) ?? []
+        : m.poseId ? poses.get(m.poseId)?.entries.map((e) => e.componentId) ?? [] : [m.componentId];
+      const hs = [...new Set(parts.map((id) => handOf.get(id)).filter((h): h is HandController => !!h))];
+      if (hs.length) this.lockHands.set(m.id, hs);
+    }
     // Drop runtimes for deleted mappings; keep others so edits don't flicker.
     const ids = new Set(this.mappings.map((m) => m.id));
     for (const id of [...this.rt.keys()]) if (!ids.has(id)) this.rt.delete(id);
@@ -323,7 +338,7 @@ export class Engine {
     for (const m of this.mappings) {
       if (!m.enabled || !this.artSetOk(m)) continue;
       const hit = id ? m.id === id : match!(m.trigger);
-      if (!hit) continue;
+      if (!hit || this.travelLocked(m)) continue; // a tick during travel is over before the hand arrives
       const r = this.runtime(m.id);
       if (m.behavior === "hold" && id) {
         // A manual "hold" mapping acts as an on/off switch.
@@ -342,19 +357,36 @@ export class Engine {
   /** Re-evaluates trigger conditions and fires edges. Call after input and on animation frames. */
   evaluate(now: number) {
     if (!this.preset) return;
+    // Hands first: routing reads only the input, and mappings need to know where each hand is right now.
+    this.handsBusy = false;
+    const inp = { keys: this.keys, keyTimes: this.keyTimes, groupKeys: this.groupKeys, mouseButtonsDown: this.buttons.size > 0, lastMouse: this.lastMouseActivity, penNear: this.pen.near, lastPen: this.lastPenActivity };
+    for (const h of this.hands.values()) if (h.update(now, inp)) this.handsBusy = true;
+    this.lockedHands = new Set([...this.hands.values()].filter((h) => h.travelLocked(this.preset!.animation.travelLock)));
     for (const m of this.mappings) {
       if (!m.enabled) continue;
+      const locked = this.travelLocked(m);
+      if (locked) {
+        // While the hand travels its interaction animations wait. An input still held when it
+        // arrives starts fresh then (a new rising edge); one released on the way never plays.
+        const r = this.runtime(m.id);
+        r.until = Math.min(r.until, now);
+        r.releaseUntil = 0;
+      }
       if (m.trigger.type === "wheel" || m.trigger.type === "manual") continue;
       const r = this.runtime(m.id);
-      const c = this.artSetOk(m) && this.condition(m.trigger, now);
+      const c = !locked && this.artSetOk(m) && this.condition(m.trigger, now);
       if (c && !r.cond) this.rise(m, r, now);
       else if (!c && r.cond) this.fall(m, r, now);
       r.cond = c;
     }
-    this.handsBusy = false;
-    const inp = { keys: this.keys, keyTimes: this.keyTimes, groupKeys: this.groupKeys, mouseButtonsDown: this.buttons.size > 0, lastMouse: this.lastMouseActivity, penNear: this.pen.near, lastPen: this.lastPenActivity };
-    for (const h of this.hands.values()) if (h.update(now, inp)) this.handsBusy = true;
     this.updatePlays(now);
+  }
+
+  /** Animation Travel Lock: is this mapping held back because its hand is travelling? */
+  travelLocked(m: Mapping): boolean {
+    if (!this.lockedHands.size) return false;
+    for (const h of this.lockHands.get(m.id) ?? []) if (this.lockedHands.has(h)) return true;
+    return false;
   }
 
   /** Which clips are playing right now, from when, and how strongly (fade in/out). */
@@ -446,7 +478,7 @@ export class Engine {
     if (!m.enabled || !this.artSetOk(m)) return false;
     if (this.pinned.has(m.id)) return true;
     const r = this.rt.get(m.id);
-    if (!r) return false;
+    if (!r || this.travelLocked(m)) return false;
     switch (m.behavior) {
       case "hold": return r.cond || now < r.until || (m.trigger.type === "manual" && r.toggled);
       case "oneshot": return now < r.until;

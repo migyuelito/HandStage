@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useCanvasTools } from "./CanvasTools";
 import { injectRendererCss, Renderer } from "../../shared/renderer";
 import { artBase, onLiveInput, useStore } from "../store";
 
@@ -10,12 +11,15 @@ interface Props {
   checker?: boolean;
   className?: string;
   onRenderer?: (r: Renderer | null) => void;
+  /** Pixel ruler, crosshair and live canvas coordinates (default on). */
+  tools?: boolean;
   children?: React.ReactNode;
 }
 
 /** The exact same renderer OBS uses, embedded in the control panel. */
-export function Preview({ live = true, checker = true, className = "", onRenderer, children }: Props) {
+export function Preview({ live = true, checker = true, className = "", onRenderer, tools = true, children }: Props) {
   const host = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const rRef = useRef<Renderer | null>(null);
   const preset = useStore((s) => s.preset);
   const library = useStore((s) => s.library);
@@ -61,11 +65,15 @@ export function Preview({ live = true, checker = true, className = "", onRendere
     return onLiveInput((ev) => rRef.current?.input(ev));
   }, [live]);
 
+  const stage = useCallback(() => rRef.current?.stage ?? null, []);
+  const ct = useCanvasTools(root, stage, tools && preset ? preset.canvas : null);
+
   void toast;
   return (
-    <div className={`preview ${checker ? "checker" : ""} ${className}`}>
+    <div ref={root} className={`preview ${checker ? "checker" : ""} ${tools && ct.ruler ? "with-ruler" : ""} ${className}`} {...(tools ? ct.handlers : {})}>
       <div className="preview-host" ref={host} />
       {children}
+      {tools && ct.overlay}
     </div>
   );
 }

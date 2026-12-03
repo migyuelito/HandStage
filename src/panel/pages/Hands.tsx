@@ -31,6 +31,12 @@ export function HandsPage() {
           {preset.hands.length === 0 && (
             <Card><Empty icon={<Hand size={28} />} title="No routed hands in this view">Pick the part that is your hand (e.g. the right paw group). Everything attached to it travels with it.</Empty></Card>
           )}
+          {preset.hands.length > 0 && (
+            <Card>
+              <Toggle label="Suppress interaction animations during travel" checked={preset.animation.travelLock} onChange={(v) => editPreset((p) => { p.animation.travelLock = v; })}
+                hint="Animation Travel Lock: while a hand travels between anchors, its press / click / key animations wait. They start when it arrives, only if the input is still held. Movement and “hand moving” mappings are unaffected. Each rule can override this." />
+            </Card>
+          )}
           {preset.hands.map((h) => <HandCard key={h.id} hand={h} preset={preset} renderer={renderer} />)}
           <AddHand onAdd={(componentId, name) => editPreset((p) => { addHand(p, componentId, name); }, { immediate: true })} />
         </div>
@@ -142,7 +148,7 @@ const WHEN: { value: RouteRule["when"]["type"]; label: string }[] = [
 
 function HandCard({ hand, preset, renderer }: { hand: HandDef; preset: Preset; renderer: Renderer | null }) {
   const { editPreset, action } = useStore();
-  const [live, setLive] = useState<{ target: string; override: string | null } | null>(null);
+  const [live, setLive] = useState<{ target: string; override: string | null; moving: boolean } | null>(null);
   const idx = indexRig(preset.components);
   const upd = (fn: (h: HandDef) => void) => editPreset((p) => { fn(p.hands.find((x) => x.id === hand.id)!); });
   const zones = preset.groups.filter((g) => g.zone);
@@ -152,7 +158,7 @@ function HandCard({ hand, preset, renderer }: { hand: HandDef; preset: Preset; r
     if (!renderer) return;
     const t = window.setInterval(() => {
       const c = renderer.engine.hands.get(hand.id);
-      setLive(c ? { target: c.target, override: c.override } : null);
+      setLive(c ? { target: c.target, override: c.override, moving: c.moving } : null);
     }, 150);
     return () => clearInterval(t);
   }, [renderer, hand.id]);
@@ -160,7 +166,7 @@ function HandCard({ hand, preset, renderer }: { hand: HandDef; preset: Preset; r
   return (
     <Card title={<input className="title-input" value={hand.name} onChange={(e) => upd((h) => { h.name = e.target.value; })} />}
       actions={<>
-        {live && <span className="tag on" title="Where the preview's hand is right now"><Navigation size={12} /> {anchorName(live.target)}{live.override ? " (manual)" : ""}</span>}
+        {live && <span className="tag on" title="Where the preview's hand is right now"><Navigation size={12} /> {live.moving ? "Travelling to " : "At "}{anchorName(live.target)}{live.override ? " (manual)" : ""}</span>}
         <ConfirmButton className="btn small danger" confirmText="Remove routing?" onConfirm={() => editPreset((p) => { p.hands = p.hands.filter((x) => x.id !== hand.id); })}><Trash2 size={14} /></ConfirmButton>
       </>}>
       <div className="grid2">
@@ -222,10 +228,16 @@ function HandCard({ hand, preset, renderer }: { hand: HandDef; preset: Preset; r
                 <Field label="Linger" hint="Stays active after input stops"><NumberInput value={r.holdMs} min={0} suffix="ms" onChange={(v) => ur((x) => { x.holdMs = v; })} /></Field>
                 <Field label="Travel time"><NumberInput value={r.durationMs} min={0} suffix="ms" onChange={(v) => ur((x) => { x.durationMs = v; })} /></Field>
               </div>
-              <Field label="Easing">
-                <Select value={r.easing} onChange={(v) => ur((x) => { x.easing = v; })}
-                  options={[{ value: "ease-in-out", label: "Smooth in & out" }, { value: "ease-out", label: "Smooth stop" }, { value: "linear", label: "Linear" }, { value: "overshoot", label: "Bouncy overshoot" }]} />
-              </Field>
+              <div className="grid2">
+                <Field label="Easing">
+                  <Select value={r.easing} onChange={(v) => ur((x) => { x.easing = v; })}
+                    options={[{ value: "ease-in-out", label: "Smooth in & out" }, { value: "ease-out", label: "Smooth stop" }, { value: "linear", label: "Linear" }, { value: "overshoot", label: "Bouncy overshoot" }]} />
+                </Field>
+                <Field label="Interaction animations on the way" hint="Animation Travel Lock for this rule">
+                  <Select value={r.travelLock} onChange={(v) => ur((x) => { x.travelLock = v; })}
+                    options={[{ value: "inherit", label: `Use the setting above (${preset.animation.travelLock ? "wait" : "play"})` }, { value: "on", label: "Wait until the hand arrives" }, { value: "off", label: "Play while travelling" }]} />
+                </Field>
+              </div>
             </div>
           );
         })}

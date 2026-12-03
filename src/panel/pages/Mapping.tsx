@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Copy, Trash2, Search, AlertTriangle, Code2, Users, Zap } from "lucide-react";
+import { Plus, Copy, Trash2, Search, AlertTriangle, Code2, Users, Zap, Folder, FolderOpen, FolderPlus, ChevronRight, ChevronDown, Pencil } from "lucide-react";
 import type { Renderer } from "../../shared/renderer";
 import { comboLabel, GROUP_TEMPLATES, keyLabel } from "../../shared/keys";
 import { defaultMapping, mappingProblems, normalizePreset, uid } from "../../shared/schema";
-import type { KeyGroup, Mapping, Preset, Trigger } from "../../shared/types";
+import type { KeyGroup, Mapping, MappingFolder, Preset, Trigger } from "../../shared/types";
+import { deleteFolder, folderOf, moveFolder } from "../../shared/folders";
 import { AssetPicker } from "../components/AssetPicker";
 import { PEN_BUTTON_OPTIONS, PenStateFields, penButtonLabel } from "../components/DeviceTools";
 import { Card, ConfirmButton, Empty, Field, KeyCapture, Modal, NumberInput, Select, Toggle } from "../components/ui";
@@ -67,6 +68,8 @@ export function MappingPage() {
   const [active, setActive] = useState<Set<string>>(new Set());
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [jsonOpen, setJsonOpen] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState<{ id: string; where: "before" | "after" | "inside" } | null>(null);
 
   useEffect(() => {
     if (!renderer) return;
@@ -82,6 +85,84 @@ export function MappingPage() {
     (m) => (!inFilter || inFilter.has(m.componentId)) && (!q || `${m.name} ${triggerLabel(m.trigger, preset)}`.toLowerCase().includes(q.toLowerCase())),
   );
   const update = (id: string, fn: (m: Mapping) => void) => editPreset((p) => { const m = p.mappings.find((x) => x.id === id); if (m) fn(m); });
+
+  const filtering = !!q || !!elFilter;
+  const folders = preset.mappingFolders;
+  const shown = new Map<string | null, Mapping[]>(); // folder (null = unorganised) -> visible mappings
+  for (const m of list) { const f = folderOf(preset, m.folderId); shown.set(f, [...(shown.get(f) ?? []), m]); }
+  const count = (id: string): number => (shown.get(id)?.length ?? 0) + folders.filter((f) => f.parentId === id).reduce((n, f) => n + count(f.id), 0);
+  const addFolder = (parentId: string | null) => {
+    const f: MappingFolder = { id: uid(), name: "New folder", parentId, collapsed: false };
+    editPreset((p) => { p.mappingFolders.push(f); if (parentId) p.mappingFolders.find((x) => x.id === parentId)!.collapsed = false; }, { immediate: true });
+    setRenaming(f.id);
+  };
+  const updFolder = (id: string, fn: (f: MappingFolder) => void) => editPreset((p) => { const f = p.mappingFolders.find((x) => x.id === id); if (f) fn(f); });
+  const dropOn = (e: React.DragEvent, target: string | null, where: "before" | "after" | "inside") => {
+    e.preventDefault(); e.stopPropagation(); setDragOver(null);
+    const mid = e.dataTransfer.getData("text/hs-mapping"), fid = e.dataTransfer.getData("text/hs-folder");
+    if (mid) update(mid, (m) => { m.folderId = target && where === "inside" ? target : target ? preset.mappingFolders.find((f) => f.id === target)?.parentId ?? null : null; });
+    else if (fid && fid !== target) editPreset((p) => { moveFolder(p, fid, target, where); });
+  };
+  /** Drop position on a folder header: top quarter = before, bottom quarter = after, else inside (mappings always go inside). */
+  const whereOn = (e: React.DragEvent): "before" | "after" | "inside" => {
+    if (!e.dataTransfer.types.includes("text/hs-folder")) return "inside";
+    const r = e.currentTarget.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
+    return y < 0.25 ? "before" : y > 0.75 ? "after" : "inside";
+  };
+
+  const mappingRow = (m: Mapping, depth: number) => {
+    const problems = mappingProblems(m, preset, library);
+    return (
+      <button key={m.id} className={`map-row ${m.id === selId ? "sel" : ""} ${active.has(m.id) ? "live" : ""} ${m.enabled ? "" : "off"}`} style={{ marginLeft: depth * 18 }}
+        draggable onDragStart={(e) => { e.dataTransfer.setData("text/hs-mapping", m.id); e.dataTransfer.effectAllowed = "move"; }}
+        onClick={() => setSelId(m.id)}>
+        <span className="map-trigger">{triggerLabel(m.trigger, preset)}</span>
+        <span className="map-arrow">→</span>
+        <span className="map-target">
+          <strong>{m.name}</strong>
+          <span className="hint">{m.clipId ? `Animation: ${preset.clips.find((x) => x.id === m.clipId)?.name ?? "?"}` : m.poseId ? `Pose: ${preset.poses.find((x) => x.id === m.poseId)?.name ?? "?"}` : rigIdx.byId.has(m.componentId) ? componentPath(rigIdx, m.componentId) : "?"} · {m.mode} · {m.behavior} · P{m.priority}</span>
+        </span>
+        {problems.length > 0 && <AlertTriangle size={15} className="warn-icon" />}
+      </button>
+    );
+  };
+
+  const folderNode = (f: MappingFolder, depth: number): React.ReactNode => {
+    const n = count(f.id);
+    if (filtering && n === 0) return null;
+    const open = filtering || !f.collapsed;
+    const d = dragOver?.id === f.id ? dragOver.where : null;
+    return (
+      <div key={f.id} className="map-folder">
+        <div className={`map-folder-row ${d ? `drop-${d}` : ""}`} style={{ marginLeft: depth * 18 }}
+          draggable={renaming !== f.id} onDragStart={(e) => { e.dataTransfer.setData("text/hs-folder", f.id); e.dataTransfer.effectAllowed = "move"; e.stopPropagation(); }}
+          onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); const w = whereOn(e); if (d !== w) setDragOver({ id: f.id, where: w }); }}
+          onDragLeave={() => setDragOver(null)}
+          onDrop={(e) => dropOn(e, f.id, whereOn(e))}
+          onClick={() => !filtering && updFolder(f.id, (x) => { x.collapsed = !x.collapsed; })}>
+          {open ? <ChevronDown size={15} className="muted" /> : <ChevronRight size={15} className="muted" />}
+          {open ? <FolderOpen size={16} className="folder-icon" /> : <Folder size={16} className="folder-icon" />}
+          {renaming === f.id ? (
+            <input className="grow" autoFocus defaultValue={f.name} onClick={(e) => e.stopPropagation()}
+              onFocus={(e) => e.target.select()}
+              onBlur={(e) => { const v = e.target.value.trim(); if (v) updFolder(f.id, (x) => { x.name = v; }); setRenaming(null); }}
+              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setRenaming(null); }} />
+          ) : <strong className="grow folder-name" onDoubleClick={(e) => { e.stopPropagation(); setRenaming(f.id); }}>{f.name}</strong>}
+          <span className="hint" title="Mappings inside (including subfolders)">{n}</span>
+          <span className="folder-actions" onClick={(e) => e.stopPropagation()}>
+            <button className="icon-btn small" title="New subfolder" onClick={() => addFolder(f.id)}><FolderPlus size={13} /></button>
+            <button className="icon-btn small" title="Rename (or double-click the name)" onClick={() => setRenaming(f.id)}><Pencil size={13} /></button>
+            <ConfirmButton className="icon-btn small" confirmText="Delete? Contents move up" onConfirm={() => editPreset((p) => { deleteFolder(p, f.id); })}><Trash2 size={13} /></ConfirmButton>
+          </span>
+        </div>
+        {open && <>
+          {folders.filter((c) => c.parentId === f.id).map((c) => folderNode(c, depth + 1))}
+          {(shown.get(f.id) ?? []).map((m) => mappingRow(m, depth + 1))}
+          {!filtering && count(f.id) === 0 && !folders.some((c) => c.parentId === f.id) && <div className="hint folder-empty" style={{ marginLeft: (depth + 1) * 18 }}>Empty — drag mappings here, or use “Folder” in the mapping editor.</div>}
+        </>}
+      </div>
+    );
+  };
 
   const add = () => {
     const target = elFilter || (preset.components.find((c) => c.assetId) ?? preset.components[0])?.id || "";
@@ -100,6 +181,7 @@ export function MappingPage() {
         <div className="row gap">
           <button className="btn" onClick={() => setGroupsOpen(true)}><Users size={16} /> Key groups ({preset.groups.length})</button>
           <button className="btn ghost" onClick={() => setJsonOpen(true)} title="Advanced: edit the preset as JSON"><Code2 size={16} /> Advanced</button>
+          <button className="btn" onClick={() => addFolder(null)} title="Folders only organise this list: they never change how a mapping works (key groups are separate)"><FolderPlus size={16} /> New folder</button>
           <button className="btn primary" onClick={add} disabled={!preset.components.length}><Plus size={16} /> New mapping</button>
         </div>
       </div>
@@ -115,21 +197,17 @@ export function MappingPage() {
             </select>
           </div>
           <div className="map-list">
-            {list.length === 0 && <Empty title="No mappings yet">Create one with “New mapping”.</Empty>}
-            {list.map((m) => {
-              const problems = mappingProblems(m, preset, library);
-              return (
-                <button key={m.id} className={`map-row ${m.id === selId ? "sel" : ""} ${active.has(m.id) ? "live" : ""} ${m.enabled ? "" : "off"}`} onClick={() => setSelId(m.id)}>
-                  <span className="map-trigger">{triggerLabel(m.trigger, preset)}</span>
-                  <span className="map-arrow">→</span>
-                  <span className="map-target">
-                    <strong>{m.name}</strong>
-                    <span className="hint">{m.clipId ? `Animation: ${preset.clips.find((x) => x.id === m.clipId)?.name ?? "?"}` : m.poseId ? `Pose: ${preset.poses.find((x) => x.id === m.poseId)?.name ?? "?"}` : rigIdx.byId.has(m.componentId) ? componentPath(rigIdx, m.componentId) : "?"} · {m.mode} · {m.behavior} · P{m.priority}</span>
-                  </span>
-                  {problems.length > 0 && <AlertTriangle size={15} className="warn-icon" />}
-                </button>
-              );
-            })}
+            {list.length === 0 && folders.length === 0 && <Empty title={filtering ? "No matching mappings" : "No mappings yet"}>{filtering ? "Try another search or component." : "Create one with “New mapping”."}</Empty>}
+            {folders.filter((f) => f.parentId === null).map((f) => folderNode(f, 0))}
+            {folders.length > 0 && (
+              <div className={`map-unorganised ${dragOver?.id === "__root" ? "drop-inside" : ""}`}
+                onDragOver={(e) => { e.preventDefault(); if (dragOver?.id !== "__root") setDragOver({ id: "__root", where: "inside" }); }}
+                onDragLeave={() => setDragOver(null)}
+                onDrop={(e) => dropOn(e, null, "inside")}>
+                Unorganised <span className="hint">{shown.get(null)?.length ?? 0} · drop here to take a mapping (or folder) out</span>
+              </div>
+            )}
+            {(shown.get(null) ?? []).map((m) => mappingRow(m, 0))}
           </div>
         </div>
 
@@ -139,6 +217,12 @@ export function MappingPage() {
           </Card>
           {sel ? (
             <MappingEditor key={sel.id} m={sel} preset={preset} update={(fn) => update(sel.id, fn)}
+              folderField={folders.length > 0 && (
+                <Field label="Folder" hint="Organisation only">
+                  <Select value={folderOf(preset, sel.folderId) ?? ""} onChange={(v) => update(sel.id, (x) => { x.folderId = v || null; })}
+                    options={[{ value: "", label: "Unorganised" }, ...folderOptions(folders)]} />
+                </Field>
+              )}
               onDuplicate={() => { const c = { ...structuredClone(sel), id: uid(), name: sel.name + " copy" }; editPreset((p) => { p.mappings.splice(p.mappings.indexOf(p.mappings.find((x) => x.id === sel.id)!) + 1, 0, c); }); setSelId(c.id); }}
               onDelete={() => { editPreset((p) => { p.mappings = p.mappings.filter((x) => x.id !== sel.id); }); setSelId(null); }}
               onTest={() => renderer?.input({ type: "trigger", id: sel.id })}
@@ -155,7 +239,7 @@ export function MappingPage() {
 }
 
 /** Edits one mapping. `ownPart` (part bindings): the target is fixed to that part. */
-export function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest, ownPart }: { m: Mapping; preset: Preset; update: (fn: (m: Mapping) => void) => void; onDuplicate: () => void; onDelete: () => void; onTest?: () => void; ownPart?: string }) {
+export function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest, ownPart, folderField }: { m: Mapping; preset: Preset; update: (fn: (m: Mapping) => void) => void; onDuplicate: () => void; onDelete: () => void; onTest?: () => void; ownPart?: string; folderField?: React.ReactNode }) {
   const library = useStore((s) => s.library);
   const problems = mappingProblems(m, preset, library);
   const t = m.trigger;
@@ -168,6 +252,7 @@ export function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest
         <ConfirmButton className="btn small danger" onConfirm={onDelete} confirmText="Delete?"><Trash2 size={14} /></ConfirmButton>
       </>}>
       {problems.map((p, i) => <div key={i} className="banner warn small"><AlertTriangle size={14} /> {p}</div>)}
+      {folderField}
 
       <div className="editor-section">
         <h4>When…</h4>
@@ -298,6 +383,11 @@ export function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest
       )}
     </Card>
   );
+}
+
+/** Folder tree as indented select options ("Parent / Child"). */
+function folderOptions(folders: MappingFolder[], parentId: string | null = null, prefix = ""): { value: string; label: string }[] {
+  return folders.filter((f) => f.parentId === parentId).flatMap((f) => [{ value: f.id, label: prefix + f.name }, ...folderOptions(folders, f.id, `${prefix}${f.name} / `)]);
 }
 
 function GroupsModal({ onClose }: { onClose: () => void }) {

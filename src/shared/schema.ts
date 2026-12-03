@@ -2,7 +2,7 @@
 // through these so missing or wrong-typed fields never crash the renderer.
 
 import type {
-  Anchor, ArtSet, Asset, Clip, ClipKey, Component, DeviceBind, HandDef, KeyGroup, Library, Mapping, MouseConfig, PartLabel, Pose, Preset, PressState, RouteRule, RouteWhen, Trigger, View,
+  Anchor, ArtSet, Asset, Clip, ClipKey, Component, DeviceBind, HandDef, KeyGroup, Library, Mapping, MappingFolder, MouseConfig, PartLabel, Pose, Preset, PressState, RouteRule, RouteWhen, Trigger, View,
 } from "./types";
 import { repairParents } from "./rig";
 
@@ -70,6 +70,7 @@ export function normalizeMapping(m: any): Mapping {
     easing: ["linear", "ease-in-out", "overshoot"].includes(o.easing) ? o.easing : "ease-out",
     releaseAssetId: strOrNull(o.releaseAssetId),
     releaseMs: num(o.releaseMs, 120, 0, 10000),
+    folderId: strOrNull(o.folderId),
   };
 }
 
@@ -298,6 +299,7 @@ export function normalizeRule(r: any): RouteRule {
     when: normalizeRouteWhen(o.when), anchorId: str(o.anchorId),
     priority: num(o.priority, 10, -1000, 1000), delayMs: num(o.delayMs, 0, 0, 10000), holdMs: num(o.holdMs, 400, 0, 60000),
     durationMs: num(o.durationMs, 220, 0, 10000), easing: EASINGS.includes(o.easing) ? o.easing : "ease-in-out",
+    travelLock: o.travelLock === "on" || o.travelLock === "off" ? o.travelLock : "inherit",
   };
 }
 
@@ -400,9 +402,32 @@ export function normalizePreset(p: any): Preset {
     clips: arr(o.clips).map(normalizeClip),
     groups: arr(o.groups).map(normalizeGroup),
     mappings: arr(o.mappings).map(normalizeMapping),
-    animation: { speed: num(obj(o.animation).speed, 1, 0.1, 5) },
+    animation: { speed: num(obj(o.animation).speed, 1, 0.1, 5), travelLock: bool(obj(o.animation).travelLock, true) },
     mouse: normalizeMouse(o.mouse),
+    mappingFolders: normalizeFolders(o.mappingFolders),
   };
+}
+
+/** Folders with unique ids; a missing or looping parent becomes top level. */
+export function normalizeFolders(v: unknown): MappingFolder[] {
+  const seen = new Set<string>();
+  const out: MappingFolder[] = [];
+  for (const f of arr(v)) {
+    const o = obj(f);
+    const id = str(o.id) || uid();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, name: str(o.name, "Folder"), parentId: strOrNull(o.parentId), collapsed: bool(o.collapsed, false) });
+  }
+  const byId = new Map(out.map((f) => [f.id, f]));
+  for (const f of out) {
+    const chain = new Set([f.id]);
+    for (let p = f.parentId; p; p = byId.get(p)?.parentId ?? null) {
+      if (!byId.has(p) || chain.has(p)) { f.parentId = null; break; }
+      chain.add(p);
+    }
+  }
+  return out;
 }
 
 function normalizeCanvas(c: unknown) {

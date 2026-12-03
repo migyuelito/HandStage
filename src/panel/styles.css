@@ -167,6 +167,28 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 .preview { position: relative; border-radius: 12px; overflow: hidden; background: #0b0a12; border: 1px solid var(--line); }
 .preview.checker, .checker { background-color: #1b1926; background-image: linear-gradient(45deg, #24212f 25%, transparent 25%), linear-gradient(-45deg, #24212f 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #24212f 75%), linear-gradient(-45deg, transparent 75%, #24212f 75%); background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0; }
 .preview-host { position: absolute; inset: 0; }
+/* pixel ruler / crosshair / coordinates (CanvasTools) — the ruler insets the canvas so it never covers it */
+.preview.with-ruler > .preview-host, .preview.with-ruler > .editor-layer { top: 20px; left: 20px; }
+.preview.with-ruler > .preview-badge { margin: 20px 0 0 20px; }
+.canvas-rulers { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.canvas-rulers svg { position: absolute; background: #14121e; overflow: hidden; }
+.canvas-rulers line { stroke: #5d567a; stroke-width: 1; shape-rendering: crispEdges; }
+.canvas-rulers text { fill: var(--muted); font-size: 9px; font-family: inherit; }
+.canvas-rulers .ruler-pos { stroke: var(--accent2); stroke-width: 1.5; }
+.ruler-h { left: 20px; top: 0; width: calc(100% - 20px); border-bottom: 1px solid var(--line); }
+.ruler-v { left: 0; top: 20px; height: calc(100% - 20px); border-right: 1px solid var(--line); }
+.ruler-corner { position: absolute; left: 0; top: 0; width: 20px; height: 20px; background: #14121e; color: var(--muted); font-size: 8px; display: flex; align-items: center; justify-content: center; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.canvas-crosshair { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
+.canvas-crosshair .ch-v { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(179, 168, 255, 0.55); }
+.canvas-crosshair .ch-h { position: absolute; left: 0; right: 0; height: 1px; background: rgba(179, 168, 255, 0.55); }
+.canvas-crosshair .ch-label { position: absolute; padding: 2px 6px; border-radius: 6px; background: rgba(11, 10, 18, 0.85); border: 1px solid rgba(139, 123, 255, 0.5); color: var(--accent2); font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.canvas-tools-bar { position: absolute; right: 8px; bottom: 8px; z-index: 5; display: flex; align-items: center; gap: 2px; padding: 3px 4px 3px 9px; border-radius: 9px; background: rgba(11, 10, 18, 0.82); border: 1px solid var(--line); font-size: 11.5px; opacity: 0.75; transition: opacity 0.1s; }
+.canvas-tools-bar:hover, .preview:hover .canvas-tools-bar { opacity: 1; }
+.canvas-tools-bar .ct-xy { font-variant-numeric: tabular-nums; margin-right: 4px; white-space: nowrap; color: var(--muted); }
+.canvas-tools-bar .ct-xy b { color: var(--text); display: inline-block; min-width: 3.2ch; }
+.canvas-tools-bar .ct-xy.stale b { color: var(--muted); }
+.canvas-tools-bar .ct-axis { font-size: 11px; font-weight: 700; width: 22px; }
+.canvas-tools-bar .ct-sep { width: 1px; height: 16px; background: var(--line); margin: 0 3px; }
 .preview-badge { position: absolute; left: 10px; top: 10px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(0, 0, 0, 0.6); }
 .preview-badge.warn { color: var(--warn); }
 .dash-preview { height: 230px; }
@@ -247,6 +269,19 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 .map-row.sel { border-color: var(--accent); }
 .map-row.live { background: rgba(71, 214, 162, 0.1); border-color: rgba(71, 214, 162, 0.6); }
 .map-row.off { opacity: 0.5; }
+.map-folder { display: flex; flex-direction: column; gap: 6px; }
+.map-folder-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 11px; background: var(--panel2); border: 1px solid var(--line); cursor: pointer; user-select: none; }
+.map-folder-row:hover { border-color: #4a4466; }
+.map-folder-row .folder-icon { color: var(--accent2); flex-shrink: 0; }
+.map-folder-row .folder-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-folder-row input { padding: 3px 8px; }
+.folder-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 0.1s; }
+.map-folder-row:hover .folder-actions, .map-folder-row:focus-within .folder-actions { opacity: 1; }
+.map-folder-row.drop-inside, .map-unorganised.drop-inside { border-color: var(--accent); border-style: dashed; background: var(--accent-bg); }
+.map-folder-row.drop-before { box-shadow: 0 -3px 0 var(--accent); }
+.map-folder-row.drop-after { box-shadow: 0 3px 0 var(--accent); }
+.folder-empty { padding: 2px 12px 4px; }
+.map-unorganised { padding: 6px 10px; border-radius: 9px; border: 1px dashed transparent; font-size: 12.5px; font-weight: 650; color: var(--muted); display: flex; gap: 8px; align-items: baseline; }
 .map-trigger { min-width: 110px; max-width: 150px; padding: 4px 9px; border-radius: 8px; background: var(--panel2); font-weight: 650; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-arrow { color: var(--muted); }
 .map-target { display: flex; flex-direction: column; min-width: 0; flex: 1; }

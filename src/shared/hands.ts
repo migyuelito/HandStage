@@ -86,7 +86,9 @@ export class HandController {
   private t0 = 0;
   private dur = 0;
   private ease = "ease-in-out";
-  private pending: { anchor: string; since: number } | null = null;
+  private pending: { anchor: string; since: number; rule: RouteRule | null } | null = null;
+  /** The rule that started the current move (null: manual override, return home, reset). */
+  private moveRule: RouteRule | null = null;
   private lastActive = -Infinity;
 
   /** @param poses from `anchorPoses`; without it anchors are read as plain poses (tests). */
@@ -157,6 +159,7 @@ export class HandController {
     if (active.length) this.lastActive = now;
 
     let desired = this.target, delay = 0, dur = this.def.returnDurationMs, ease = "ease-in-out";
+    let rule: RouteRule | null = null;
     if (this.override && this.anchor(this.override)) {
       desired = this.override;
     } else if (active.length) {
@@ -166,6 +169,7 @@ export class HandController {
       // ties follow whichever device was used most recently (a click after typing brings the hand back, and vice versa)
       const best = keep ?? tied.reduce((a, b) => (this.lastInput(b, inp) > this.lastInput(a, inp) ? b : a));
       desired = best.anchorId;
+      rule = best;
       delay = best.delayMs;
       dur = best.durationMs;
       ease = best.easing;
@@ -174,9 +178,9 @@ export class HandController {
     }
 
     if (desired !== this.target) {
-      if (this.pending?.anchor !== desired) this.pending = { anchor: desired, since: now };
+      if (this.pending?.anchor !== desired) this.pending = { anchor: desired, since: now, rule };
       if (now - this.pending.since >= delay) {
-        this.moveTo(desired, now, dur, ease);
+        this.moveTo(desired, now, dur, ease, rule);
         this.pending = null;
       }
     } else this.pending = null;
@@ -195,9 +199,20 @@ export class HandController {
     return moving || !!this.pending || waitingReturn || active.length > 0;
   }
 
-  private moveTo(anchorId: string, now: number, dur: number, ease: string) {
+  /**
+   * True while the hand is on its way somewhere (moving, or about to leave
+   * after a rule's delay) and its interaction animations should wait for it to
+   * arrive. `lockByDefault`: the preset setting, which rules may override.
+   */
+  travelLocked(lockByDefault: boolean): boolean {
+    const on = (r: RouteRule | null) => (r?.travelLock === "on" ? true : r?.travelLock === "off" ? false : lockByDefault);
+    return (this.isMoving && on(this.moveRule)) || (!!this.pending && on(this.pending.rule));
+  }
+
+  private moveTo(anchorId: string, now: number, dur: number, ease: string, rule: RouteRule | null = null) {
     const a = this.anchor(anchorId);
     if (!a) return;
+    this.moveRule = rule;
     this.from = { ...this.pose }; // start from wherever the hand is right now
     this.to = this.poseAt(a.id);
     this.t0 = now;
@@ -213,7 +228,7 @@ export class HandController {
     this.lastActive = -Infinity;
     if (instant) {
       const home = this.anchor(this.def.homeAnchorId);
-      if (home) { this.pose = this.from = this.to = this.poseAt(home.id); this.target = home.id; this.dur = 0; }
+      if (home) { this.pose = this.from = this.to = this.poseAt(home.id); this.target = home.id; this.dur = 0; this.isMoving = false; }
     } else {
       this.moveTo(this.def.homeAnchorId, now, this.def.returnDurationMs, "ease-in-out");
     }
