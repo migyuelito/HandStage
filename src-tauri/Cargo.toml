@@ -1,6 +1,6 @@
 [package]
 name = "handstage"
-version = "1.0.1"
+version = "1.1.0"
 description = "HandStage - VTuber keyboard, mouse and hand input overlay"
 authors = ["HandStage"]
 edition = "2024"

@@ -2,6 +2,40 @@
 
 What changed in each HandStage release. Installers are on the [Releases](https://github.com/migyuelito/HandStage/releases) page.
 
+## [1.1.0] — 2026-12-03
+
+Three additions to make rigs easier to organise and position, and hand movement look more natural: folders in Input Mapping, an Animation Travel Lock for routed hands, and a pixel ruler with live coordinates on every canvas.
+
+Your presets, art and settings are kept. Older presets open with no folders and with the Travel Lock on.
+
+> [!NOTE]
+> 1.0.x ignores the new folder and Travel Lock settings. If you open a 1.1.0 preset in 1.0.x and save it, those settings are lost (your mappings are not). Use **Settings → Back up everything** first if you might go back.
+
+### Added
+
+- **Folders in Input Mapping**:
+  - **New folder** next to New mapping. Folders can be renamed (double-click the name), nested, reordered, collapsed, and show how many mappings they hold.
+  - Drag a mapping onto a folder to move it in, or onto **Unorganised** to take it out. Drag a folder onto the top or bottom edge of another to reorder it, or onto its middle to nest it. The mapping editor also has a **Folder** dropdown.
+  - Searching or filtering opens the matching folders and hides empty ones.
+  - Deleting a folder moves its mappings and subfolders up one level; it never deletes mappings.
+  - Folders only organise the list. A mapping's trigger, target, animation, priority, behaviour and key group never change. Folders are shared by all views and saved with the preset.
+- **Animation Travel Lock** (Hands & Zones → **Suppress interaction animations during travel**, on by default):
+  - While a routed hand travels between anchors (or waits out a rule's start delay), the press, click, key and other animations on that hand wait. The hand keeps moving smoothly.
+  - When it arrives, an input that's still held starts its animation. One released on the way never plays, and a new input that sends the hand elsewhere makes the animations wait for the new destination.
+  - It follows the hand's real arrival, not a timer, so it works with any travel time.
+  - "Hand moving to…" mappings still play during travel, so they can be used as a travel pose. The keyboard and mouse parts themselves still react at once.
+  - Each routing rule can override it: **Interaction animations on the way** → use the setting, always wait, or always play.
+- **Pixel ruler and live coordinates** on the Rig Editor, Live Preview, Hands & Zones, Input Mapping and Animation Editor canvases:
+  - The bar in the bottom-right corner shows the cursor's position in canvas pixels (origin: top-left), whatever the window size or scroll position.
+  - Copy `X: …, Y: …`, X only or Y only, or press **C** while hovering the canvas.
+  - Toggle a **ruler** along the canvas edges (the canvas moves aside so it's never covered) and a **crosshair** that follows the cursor. Neither gets in the way of selecting or dragging parts.
+- Hand cards show whether the hand is **At** an anchor or **Travelling to** it.
+
+### Changed
+
+- With the Travel Lock on, a tap shorter than a rule's start delay no longer shows a press animation while the hand stays where it is. Set that rule to **Play while travelling** for the old behaviour.
+- Hand routing is now worked out before mappings in each frame, so "hand moving / at" mappings react one frame sooner.
+
 ## [1.0.1] — 2026-12-02
 
 A refinement update based on testing 1.0: anchors you fully control, several bindings per part, image-only rotation and flips, a consistent "across the desk" view, and Rig Editor controls that move the way the arrows point.
@@ -77,5 +111,6 @@ First release.
 - Stream-safe mode, tray controls, global hotkeys and an emergency stop.
 - Local only: no accounts, no telemetry.
 
+[1.1.0]: https://github.com/migyuelito/HandStage/releases/tag/v1.1.0
 [1.0.1]: https://github.com/migyuelito/HandStage/releases/tag/v1.0.1
 [1.0.0]: https://github.com/migyuelito/HandStage/releases/tag/v1.0.0

@@ -96,7 +96,7 @@ export default function App() {
           ))}
         </nav>
         <div className="sidebar-foot">
-          <div className="hint">v{status?.version ?? "1.0.1"} · offline · no telemetry</div>
+          <div className="hint">v{status?.version ?? "1.1.0"} · offline · no telemetry</div>
         </div>
       </aside>
       <main className="main">
