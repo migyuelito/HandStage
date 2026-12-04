@@ -72,10 +72,6 @@ pub struct Settings {
     pub start_minimized: bool,
     pub close_to_tray: bool,
     pub ui_theme: String,
-    /// Automatic update checks (D-024): "ask" (ask once), "on" (at most daily) or "off".
-    pub update_check: String,
-    /// Unix seconds of the last automatic update check.
-    pub last_update_check: u64,
 }
 
 impl Default for Settings {
@@ -108,8 +104,6 @@ impl Default for Settings {
             start_minimized: false,
             close_to_tray: true,
             ui_theme: "dark".into(),
-            update_check: "ask".into(),
-            last_update_check: 0,
         }
     }
 }

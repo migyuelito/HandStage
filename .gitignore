@@ -26,6 +26,3 @@ dist-ssr
 # Rust / Tauri
 src-tauri/target
 src-tauri/gen/schemas
-
-# signed release output (scripts/release.mjs)
-/release/

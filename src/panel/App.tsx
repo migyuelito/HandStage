@@ -19,8 +19,6 @@ import { PresetsPage } from "./pages/Presets";
 import { HotkeysPage } from "./pages/Hotkeys";
 import { ObsPage } from "./pages/Obs";
 import { SettingsPage } from "./pages/Settings";
-import { UpdateBanner } from "./components/UpdateBanner";
-import { autoCheckForUpdates } from "./updates";
 
 const NAV: { id: Page; label: string; icon: React.ReactNode }[] = [
   { id: "dashboard", label: "Dashboard", icon: <LayoutDashboard size={18} /> },
@@ -44,11 +42,6 @@ export default function App() {
   useEffect(() => {
     startPanel();
   }, []);
-
-  // At most one automatic update check per start (and per day), only if allowed.
-  useEffect(() => {
-    if (ready) autoCheckForUpdates();
-  }, [ready]);
 
   // Drop image files anywhere to import them into the art library.
   useEffect(() => {
@@ -103,7 +96,7 @@ export default function App() {
           ))}
         </nav>
         <div className="sidebar-foot">
-          <div className="hint">v{status?.version ?? "1.1.0"} · local only · no telemetry</div>
+          <div className="hint">v{status?.version ?? "1.1.0"} · offline · no telemetry</div>
         </div>
       </aside>
       <main className="main">
@@ -134,7 +127,7 @@ export default function App() {
             )}
           </div>
         </header>
-        <div className="page"><UpdateBanner /><Page /></div>
+        <div className="page"><Page /></div>
       </main>
       <div className="toasts">
         {toasts.map((t) => (

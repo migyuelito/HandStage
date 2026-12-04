@@ -33,10 +33,3 @@ Windows **Smart App Control** blocks unsigned apps. Turn it off (Windows Securit
 
 ## Two copies?
 Only one instance runs; launching again just focuses the existing window. Use the tray icon to show it.
-
-## Updates
-
-- **"Couldn't check for updates"**: you're offline, or GitHub is unreachable. HandStage works normally; try again later or download the installer from the Releases page.
-- **"The update couldn't be installed"**: nothing was changed. A failed signature check also lands here, and it means the download was not a genuine HandStage release, so it is refused. Try again, or install from the Releases page by hand.
-- **No update banner**: it's hidden in stream-safe mode, after "Later" (until the next start), and when automatic checks are off. **Settings → Updates → Check for updates** always works.
-- A backup named `handstage-before-update-….zip` is made in the backups folder (Settings → Open data folder) before every in-app update.
