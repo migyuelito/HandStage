@@ -8,7 +8,7 @@
 
 A lightweight Windows app for VTubers that shows your **hands at work** in a transparent overlay: paws on keys, a hand gliding to the mouse, a stylus following your pen. It works with **any art style**, because the art is yours.
 
-[![Download](https://img.shields.io/badge/Download-v1.1.0-8b7cf6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/migyuelito/HandStage/releases/latest)
+[![Download](https://img.shields.io/badge/Download-v1.2.0-8b7cf6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/migyuelito/HandStage/releases/latest)
 &nbsp;
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows11&logoColor=white)
 &nbsp;
@@ -21,7 +21,7 @@ A lightweight Windows app for VTubers that shows your **hands at work** in a tra
 ![Offline](https://img.shields.io/badge/100%25-offline-2ea44f)
 ![No telemetry](https://img.shields.io/badge/telemetry-none-2ea44f)
 
-**New in 1.1.0:** folders in Input Mapping, an Animation Travel Lock so paws arrive before they press, and a pixel ruler with live coordinates on every canvas. See the **[Changelog](CHANGELOG.md)**.
+**New in 1.2.0:** resizable panels that remember your layout, drag-and-drop in the Rig Editor tree, a centred coordinate system, and a simulated depth (Z) axis so parts grow toward the viewer and shrink away, with separate follow limits for every direction. See the **[Changelog](CHANGELOG.md)**.
 
 <br/>
 
@@ -108,7 +108,7 @@ It sits next to your VTuber model and needs no webcam, no face tracking, and no 
 
 ### Option A: download the installer (recommended)
 
-1. Go to **[Releases](https://github.com/migyuelito/HandStage/releases/latest)** and download **`HandStage_1.1.0_x64-setup.exe`**.
+1. Go to **[Releases](https://github.com/migyuelito/HandStage/releases/latest)** and download **`HandStage_1.2.0_x64-setup.exe`**.
 2. Run it. It installs for your user only (**no admin rights needed**) and adds a Start-menu shortcut and an uninstaller.
 3. Start **HandStage** from the Start menu. A tray icon appears; closing the window keeps it running in the tray.
 
@@ -121,8 +121,8 @@ It sits next to your VTuber model and needs no webcam, no face tracking, and no 
 
 | File | Use |
 |---|---|
-| `HandStage_1.1.0_x64-setup.exe` | **Recommended.** Per-user installer, no admin. |
-| `HandStage_1.1.0_x64_en-US.msi` | MSI for managed / IT installs. |
+| `HandStage_1.2.0_x64-setup.exe` | **Recommended.** Per-user installer, no admin. |
+| `HandStage_1.2.0_x64_en-US.msi` | MSI for managed / IT installs. |
 
 Requires Windows 10 or 11 (64-bit). WebView2 is already part of Windows.
 </details>

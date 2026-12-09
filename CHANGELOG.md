@@ -2,6 +2,30 @@
 
 What changed in each HandStage release. Installers are on the [Releases](https://github.com/migyuelito/HandStage/releases) page.
 
+## [1.2.0] — 2026-12-08
+
+A customizable workspace, a better Rig Editor, and a simulated depth (Z) axis so 2D parts can grow toward the viewer and shrink away.
+
+Your presets, art and settings are kept, and nothing moves or changes size: older presets open with every part at Z 0 and each follow range split into equal left/right and up/down limits.
+
+> [!NOTE]
+> 1.1.0 and older ignore Z, perspective and the separate direction limits. If you open a preset saved by this version in 1.1.0 and save it, follow ranges fall back to the defaults and Z is lost. Use **Settings → Back up everything** first if you might go back.
+
+### Added
+
+- **Resizable panels**: drag the dividers between panels on the Rig Editor, Input Mapping, Art States, Hands & Zones, Animation Editor, Timing & Follow, Art Library and Live Preview pages, and the sidebar edge. Each panel scrolls on its own. Double-click a divider to restore that panel.
+- **Workspace layout is remembered** on this PC, separately from presets: panel sizes, hidden panels and Rig Editor view options (grid, snap, guides, transparency, anchors). **Settings → Reset workspace layout** restores the defaults.
+- **Rig Editor panel buttons**: show or hide the Components/Poses panel and the Properties panel, or maximize the canvas.
+- **Drag-and-drop in the component tree**: drop a part on the top or bottom edge of a row to draw it in front of or behind that part, or on the middle to attach it. Parts keep their place on the canvas, their bindings, mappings and animations. Moves into a part's own children are refused.
+- **Depth (Z)** for every part and group, in the Rig Editor's Properties: a Z value, slider, ± buttons and Reset, plus perspective settings (strength, neutral depth, min/max size, perspective or linear curve). Children move and scale with their parent's depth plus their own Z. Z never changes which parts draw in front.
+- **Six direction limits in Timing & Follow**: −X / +X, −Y / +Y and −Z / +Z for each part, so movement can be lopsided. Child parts can have their own follow settings ("Show every part").
+- **Depth input** for following parts: cursor up/down, cursor left/right or pen pressure (with Invert), smoothed like X/Y. HandStage has no depth sensor; Z always comes from an input you choose.
+
+### Changed
+
+- **Editor coordinates**: (0, 0) is the canvas centre (where the red guides cross), +X is right and +Y is up, in the Rig Editor, the canvas readout and rulers, and the Hands, Poses, Animation Editor and Input Mapping Y fields. Presets are stored as before, so nothing moves.
+- **Locked parts** stay visible but no longer catch clicks on the canvas, so you can select and drag the parts underneath them. Their properties are read-only until unlocked.
+
 ## [1.1.0] — 2026-12-03
 
 Three additions to make rigs easier to organise and position, and hand movement look more natural: folders in Input Mapping, an Animation Travel Lock for routed hands, and a pixel ruler with live coordinates on every canvas.
