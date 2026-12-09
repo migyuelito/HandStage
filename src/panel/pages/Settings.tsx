@@ -4,6 +4,7 @@ import { FolderOpen, Archive, RotateCcw, ShieldCheck, Plus, X, Copy, RefreshCw, 
 import { api, errText, type DiagEntry, type Status } from "../api";
 import { Card, ConfirmButton, Field, KeyChip, KeyCapture, NumberInput, Toggle } from "../components/ui";
 import { useStore } from "../store";
+import { useWorkspace } from "../workspace";
 import { comboLabel } from "../../shared/keys";
 import { repairRig, rigProblems } from "../../shared/rigHealth";
 
@@ -93,6 +94,10 @@ export function SettingsPage() {
             <Toggle label="Launch HandStage when Windows starts" checked={autostart} onChange={async (v) => { try { await api.setAutostart(v); setAutostart(v); } catch (e) { toast(errText(e), "error"); } }} />
             <Toggle label="Start minimized to tray" checked={settings.startMinimized} onChange={(v) => patchSettings({ startMinimized: v })} />
             <Toggle label="Closing the window keeps HandStage running in the tray" hint="Quit from the tray icon menu." checked={settings.closeToTray} onChange={(v) => patchSettings({ closeToTray: v })} />
+          </div>
+          <div className="row gap">
+            <ConfirmButton className="btn small" confirmText="Reset every panel size?" onConfirm={() => { useWorkspace.getState().reset(); toast("Workspace layout restored to defaults", "success"); }}><RotateCcw size={14} /> Reset workspace layout</ConfirmButton>
+            <span className="hint">Panel sizes, hidden panels and Rig Editor view options are saved on this PC, separately from your presets. Double-click any divider to restore just that panel.</span>
           </div>
         </Card>
 

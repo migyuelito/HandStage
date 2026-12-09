@@ -20,3 +20,17 @@ export function rulerStep(k: number, minPx = 60): { major: number; minor: number
   const major = STEPS.find((s) => s * k >= minPx) ?? STEPS[STEPS.length - 1];
   return { major, minor: major % 5 === 0 ? major / 5 : major / 2 };
 }
+
+/**
+ * Editor coordinates: the canvas centre is (0, 0), +X is right and +Y is UP.
+ * Saved presets keep the original convention (top-left origin, +Y down), so
+ * nothing moves and every older preset and overlay works unchanged; the
+ * editors convert only what they show and what you type.
+ */
+type Size = { width: number; height: number };
+/** Stored canvas pixel → editor coordinates. */
+export const toEditor = (x: number, y: number, c: Size) => ({ x: x - c.width / 2, y: c.height / 2 - y });
+/** Editor coordinates → stored canvas pixel. */
+export const fromEditor = (x: number, y: number, c: Size) => ({ x: x + c.width / 2, y: c.height / 2 - y });
+/** Offsets in a part's own space (child positions, pivots, motion): only Y flips. Its own inverse. */
+export const flipY = (y: number) => (y === 0 ? 0 : -y);

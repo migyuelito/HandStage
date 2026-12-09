@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeWorlds, cssTransform, descendants, indexRig, localFromWorld, localToCanvas, repairParents, wouldCycle, worldOf } from "./rig";
+import { computeWorlds, cssTransform, depthScale, descendants, followTarget, followTilt, indexRig, localFromWorld, localToCanvas, repairParents, wouldCycle, worldOf } from "./rig";
 import { defaultComponent, migrateV1, normalizePreset, SCHEMA_VERSION } from "./schema";
 import type { Component } from "./types";
 
@@ -138,5 +138,121 @@ describe("schema v1 → v2 migration", () => {
 
   it("never produces zero scale", () => {
     expect(defaultComponent({ scaleX: 0 }).scaleX).not.toBe(0);
+  });
+});
+
+describe("Z depth (perspective)", () => {
+  const D = (d: Partial<Component["depth"]> = {}) => ({ neutral: 0, strength: 1, minScale: 0.5, maxScale: 2, curve: "perspective" as const, ...d });
+
+  it("Z grows parts toward the viewer and shrinks them away, 1x at the neutral depth", () => {
+    close(depthScale(D(), 0), 1);
+    close(depthScale(D(), 200), 1.25); // 1000 / (1000 - 200)
+    close(depthScale(D(), -1000 / 3), 0.75);
+    close(depthScale(D({ neutral: 100 }), 100), 1);
+    close(depthScale(D({ curve: "linear" }), 250), 1.25);
+    close(depthScale(D({ strength: 0 }), 900), 1); // strength 0: depth never changes size
+    close(depthScale(D({ strength: 2 }), 100), 1.25); // twice as dramatic
+  });
+
+  it("extreme Z stays within the part's size limits (never infinite, never invisible)", () => {
+    close(depthScale(D(), 999), 2);
+    close(depthScale(D(), 5000), 2);
+    close(depthScale(D(), -1e6), 0.5);
+    close(depthScale(D({ curve: "linear", minScale: 0.1 }), -1e6), 0.1);
+  });
+
+  it("depth multiplies the part's own scale and its world size, not its stored scale", () => {
+    const c = C({ id: "hand", scaleX: 2, scaleY: -1.5, z: 200, depth: D() });
+    const w = worldOf(c, undefined, undefined);
+    close(w.z, 200); close(w.scaleX, 2.5); close(w.scaleY, -1.875);
+    expect(c.scaleX).toBe(2);
+  });
+
+  it("children follow the parent's depth once (no double scaling) and keep their own offset", () => {
+    const idx = indexRig([
+      C({ id: "hand", x: 100, y: 100, z: 200, depth: D() }),
+      C({ id: "finger", parentId: "hand", x: 40, y: 0 }),
+      C({ id: "tip", parentId: "hand", x: 0, y: -40, z: 100 }),
+      C({ id: "free", parentId: "hand", x: 10, inherit: { position: true, rotation: true, scale: false, opacity: true } }),
+    ]);
+    const w = computeWorlds(idx);
+    close(w.get("finger")!.scaleX, 1.25); // exactly the hand's size
+    close(w.get("finger")!.z, 200);
+    close(w.get("finger")!.x, 150); // the offset grows with the hand
+    close(w.get("tip")!.z, 300);
+    close(w.get("tip")!.scaleX, 1000 / 700); // its own depth, measured from the camera
+    close(w.get("free")!.scaleX, 1.25); // not inheriting scale: sized by its own world depth alone
+  });
+
+  it("a delta's dz moves depth like a local Z offset", () => {
+    const c = C({ z: 100, depth: D() });
+    close(worldOf(c, undefined, undefined, { dx: 0, dy: 0, dz: 100, rotation: 0, scale: 1 }).scaleX, 1.25);
+  });
+
+  it("localFromWorld round-trips with depth and keeps the world depth when reparenting", () => {
+    const parent = C({ id: "p", x: 50, y: 20, z: -100, rotation: 20, depth: D() });
+    const c = C({ id: "c", parentId: "p", x: 30, y: 10, z: 250, scaleX: 1.2, scaleY: 1.2, depth: D() });
+    const pw = worldOf(parent, undefined, undefined);
+    const w = worldOf(c, parent, pw);
+    const l = localFromWorld(c, parent, pw, w);
+    close(l.x, 30); close(l.y, 10); close(l.z, 250); close(l.scaleX, 1.2);
+    const root = localFromWorld(c, undefined, undefined, w); // detached to the top level: same place, same size
+    close(root.z, w.z);
+    close(worldOf({ ...c, ...root, parentId: null }, undefined, undefined).scaleX, w.scaleX);
+  });
+
+  it("older presets load at Z 0 with neutral perspective, so nothing changes size", () => {
+    const c = defaultComponent({});
+    expect(c.z).toBe(0);
+    expect(c.depth).toEqual({ neutral: 0, strength: 1, minScale: 0.5, maxScale: 2, curve: "perspective" });
+    close(worldOf(c, undefined, undefined).scaleX, 1);
+  });
+});
+
+describe("six-direction follow", () => {
+  const F = (f: Partial<Component["follow"]> = {}) => ({ ...defaultComponent({}).follow, enabled: true, ...f });
+  const still = { x: 0, y: 0 }, noPen = { near: false, pressure: 0 };
+
+  it("each direction has its own limit (asymmetric movement)", () => {
+    const f = F({ xNeg: 20, xPos: 100, yNeg: 10, yPos: 60 });
+    expect(followTarget(f, { x: 1, y: 0 }, still, noPen).x).toBe(100); // right
+    expect(followTarget(f, { x: -1, y: 0 }, still, noPen).x).toBe(-20); // left
+    expect(followTarget(f, { x: 0.5, y: 0 }, still, noPen).x).toBe(50);
+    expect(followTarget(f, { x: 0, y: 1 }, still, noPen).y).toBe(10); // cursor down → 10px down (stored +y)
+    expect(followTarget(f, { x: 0, y: -1 }, still, noPen).y).toBe(-60); // cursor up → 60px up
+  });
+
+  it("invert swaps which limit applies", () => {
+    const f = F({ xNeg: 20, xPos: 100, invertX: true });
+    expect(followTarget(f, { x: 1, y: 0 }, still, noPen).x).toBe(-20);
+  });
+
+  it("Z comes only from the chosen input, within its own two limits", () => {
+    expect(followTarget(F({ zSource: "none" }), still, { x: 1, y: -1 }, { near: true, pressure: 1 }).z).toBe(0);
+    const f = F({ zNeg: 15, zPos: 80, zSource: "cursorY" });
+    expect(followTarget(f, still, { x: 0, y: -1 }, noPen).z).toBe(80); // cursor at the top → toward the viewer
+    expect(followTarget(f, still, { x: 0, y: 1 }, noPen).z).toBe(-15);
+    expect(followTarget({ ...f, invertZ: true }, still, { x: 0, y: 1 }, noPen).z).toBe(80);
+    expect(followTarget(F({ zSource: "cursorX", zPos: 40 }), still, { x: 0.5, y: 0 }, noPen).z).toBe(20);
+    const pen = F({ zSource: "penPressure", zPos: 80 });
+    expect(followTarget(pen, still, still, { near: true, pressure: 0.5 }).z).toBe(40);
+    expect(followTarget(pen, still, still, { near: false, pressure: 0.5 }).z).toBe(0); // pen gone: back to rest
+  });
+
+  it("tilt uses the limit on the side the part is on", () => {
+    const f = F({ xNeg: 20, xPos: 100, rotate: 10 });
+    close(followTilt(f, 50), 5);
+    close(followTilt(f, -20), -10);
+    expect(followTilt(F({ xNeg: 0, xPos: 0, rotate: 10 }), 0)).toBe(0);
+  });
+
+  it("older presets keep their behaviour: one range becomes the same limit both ways", () => {
+    const c = defaultComponent({ follow: { enabled: true, rangeX: 45, rangeY: 28 } as any });
+    expect([c.follow.xNeg, c.follow.xPos, c.follow.yNeg, c.follow.yPos]).toEqual([45, 45, 28, 28]);
+    expect(c.follow.zSource).toBe("none");
+    const old = { x: 0.6, y: -0.4 };
+    const t = followTarget(c.follow, old, still, noPen);
+    close(t.x, 0.6 * 45); close(t.y, -0.4 * 28); expect(t.z).toBe(0); // exactly the pre-v5 formula
+    expect(normalizePreset({ id: "p", name: "p" }).schemaVersion).toBe(SCHEMA_VERSION);
   });
 });

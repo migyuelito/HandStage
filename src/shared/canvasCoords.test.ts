@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canvasPoint, rulerStep } from "./canvasCoords";
+import { canvasPoint, flipY, fromEditor, rulerStep, toEditor } from "./canvasCoords";
 
 describe("canvas coordinates", () => {
   const canvas = { width: 1000, height: 560 };
@@ -29,5 +29,21 @@ describe("canvas coordinates", () => {
     expect(rulerStep(0.25)).toEqual({ major: 250, minor: 50 });
     expect(rulerStep(4)).toEqual({ major: 20, minor: 4 });
     for (const k of [0.05, 0.13, 0.7, 1.9, 8]) expect(rulerStep(k).major * k).toBeGreaterThanOrEqual(60);
+  });
+
+  it("editor coordinates: centre (0,0), +X right, +Y up, on any canvas size", () => {
+    expect(toEditor(500, 280, canvas)).toEqual({ x: 0, y: 0 });
+    expect(toEditor(1000, 280, canvas)).toEqual({ x: 500, y: 0 }); // right edge
+    expect(toEditor(0, 280, canvas)).toEqual({ x: -500, y: 0 }); // left edge
+    expect(toEditor(500, 0, canvas)).toEqual({ x: 0, y: 280 }); // top edge
+    expect(toEditor(500, 560, canvas)).toEqual({ x: 0, y: -280 }); // bottom edge
+    const hd = { width: 1920, height: 1080 };
+    expect(toEditor(960, 540, hd)).toEqual({ x: 0, y: 0 });
+    for (const [x, y] of [[0, 0], [123.5, 77], [1920, 1080]]) {
+      const e = toEditor(x, y, hd), back = fromEditor(e.x, e.y, hd);
+      expect(back.x).toBeCloseTo(x, 9); expect(back.y).toBeCloseTo(y, 9); // stored values round-trip exactly
+    }
+    expect(flipY(flipY(12))).toBe(12);
+    expect(Object.is(flipY(0), 0)).toBe(true); // no "-0" in inputs
   });
 });

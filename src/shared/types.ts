@@ -81,10 +81,25 @@ export interface MappingFolder {
   collapsed: boolean;
 }
 
+/** What drives a part's depth (Z) while it follows. Nothing here measures real depth: each maps an existing 2D input to Z. */
+export type DepthSource = "none" | "cursorY" | "cursorX" | "penPressure";
+
 export interface FollowSettings {
   enabled: boolean;
-  rangeX: number;
-  rangeY: number;
+  /**
+   * How far the part may move in each direction (px; Z in depth units), so
+   * movement can be asymmetric. Directions are as seen on screen: -X left,
+   * +X right, -Y down, +Y up, -Z away from the viewer, +Z toward it.
+   * (Pre-v5 presets had one rangeX / rangeY used both ways.)
+   */
+  xNeg: number;
+  xPos: number;
+  yNeg: number;
+  yPos: number;
+  zNeg: number;
+  zPos: number;
+  zSource: DepthSource;
+  invertZ: boolean;
   /** degrees of tilt at the horizontal extremes */
   rotate: number;
   invertX: boolean;
@@ -103,6 +118,22 @@ export interface AttachPoint {
   /** Position in the component local space (px from its origin). */
   x: number;
   y: number;
+}
+
+/**
+ * How simulated depth (Z) changes a part's apparent size. At `neutral` depth
+ * the part keeps its own scale; closer (higher Z) grows it, farther shrinks it,
+ * never beyond [minScale, maxScale]. Depth never changes the drawing order.
+ */
+export interface DepthSettings {
+  /** Z at which the part shows at its own scale. */
+  neutral: number;
+  /** 0 = Z never changes size, 1 = normal perspective, 2 = twice as dramatic. */
+  strength: number;
+  minScale: number;
+  maxScale: number;
+  /** perspective: like a real camera (grows faster as it nears) · linear: even steps. */
+  curve: "perspective" | "linear";
 }
 
 /** Which parts of the parent world transform a component follows. */
@@ -180,6 +211,9 @@ export interface Component {
   assetId: string | null;
   x: number;
   y: number;
+  /** Simulated depth (+ toward the viewer). Local: added to the parent's depth when it follows the parent's position. */
+  z: number;
+  depth: DepthSettings;
   rotation: number;
   scaleX: number;
   scaleY: number;

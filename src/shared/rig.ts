@@ -5,11 +5,13 @@
 // its `inherit` flags allow. Rendering is flat, so this is the single place
 // where hierarchy turns into positions.
 
-import type { Component } from "./types";
+import type { Component, DepthSettings, FollowSettings } from "./types";
 
 export interface World {
   x: number;
   y: number;
+  /** Depth in the rig (parent depth + local Z); already folded into scaleX / scaleY. */
+  z: number;
   rotation: number;
   scaleX: number;
   scaleY: number;
@@ -21,11 +23,38 @@ export interface World {
 export interface Delta {
   dx: number;
   dy: number;
+  /** Depth motion (cursor / pen depth follow). */
+  dz?: number;
   rotation: number;
   scale: number;
 }
 
 export const NO_DELTA: Delta = { dx: 0, dy: 0, rotation: 0, scale: 1 };
+
+/** Scales a -1..1 input by the range for its direction (negative side, positive side). */
+const directional = (u: number, neg: number, pos: number) => (u >= 0 ? u * pos : u * neg);
+
+/**
+ * Where cursor / pen follow wants a part (before smoothing), in its parent's
+ * space with Y down like the rest of the rig: x/y px, z depth units.
+ * `src` is the followed point (-1..1 each way, +y down the screen).
+ */
+export function followTarget(f: FollowSettings, src: { x: number; y: number }, cursor: { x: number; y: number }, pen: { near: boolean; pressure: number }) {
+  const sy = src.y * (f.invertY ? -1 : 1);
+  const raw = f.zSource === "cursorY" ? -cursor.y : f.zSource === "cursorX" ? cursor.x : f.zSource === "penPressure" ? (pen.near ? pen.pressure : 0) : 0;
+  return {
+    x: directional(src.x * (f.invertX ? -1 : 1), f.xNeg, f.xPos),
+    // +y on screen is down = the "-Y" (downward) range
+    y: directional(sy, f.yPos, f.yNeg),
+    z: directional(raw * (f.invertZ ? -1 : 1), f.zNeg, f.zPos),
+  };
+}
+
+/** Follow tilt: share of the way to the horizontal limit on the side the part is on. */
+export const followTilt = (f: FollowSettings, fx: number) => {
+  const lim = fx >= 0 ? f.xPos : f.xNeg;
+  return lim ? (fx / lim) * f.rotate : 0;
+};
 const RAD = Math.PI / 180;
 
 export interface RigIndex {
@@ -119,6 +148,27 @@ export function componentOptions(components: Component[]): { value: string; labe
   return idx.order.map((c) => ({ value: c.id, label: componentPath(idx, c.id) }));
 }
 
+/** Distance from the virtual camera to the neutral plane, in Z units. */
+export const CAMERA_Z = 1000;
+
+/** Apparent size at depth `z` (1 at the neutral depth), clamped to the part's limits. */
+export function depthScale(d: DepthSettings, z: number): number {
+  const e = (z - d.neutral) * d.strength;
+  if (e === 0) return Math.min(d.maxScale, Math.max(d.minScale, 1));
+  const s = d.curve === "linear" ? 1 + e / CAMERA_Z : CAMERA_Z / Math.max(1e-3, CAMERA_Z - e);
+  return Math.min(d.maxScale, Math.max(d.minScale, s));
+}
+
+/**
+ * Size factor depth adds to one part: its size at its world depth, divided by
+ * the size its parent's depth already gave it through scale inheritance, so a
+ * child at Z 0 under a moving parent scales exactly with it (never twice).
+ */
+function depthFactor(c: Component, z: number, pw: World | undefined): number {
+  return depthScale(c.depth, z) / (pw && c.inherit.scale ? depthScale(c.depth, pw.z) : 1);
+}
+const worldZ = (c: Component, pw: World | undefined, localZ: number) => (pw && c.inherit.position ? pw.z : 0) + localZ;
+
 function attachOffset(c: Component, parent: Component | undefined) {
   if (!parent || !c.attachTo) return { x: 0, y: 0 };
   const p = parent.attachPoints.find((a) => a.id === c.attachTo);
@@ -130,8 +180,10 @@ export function worldOf(c: Component, parent: Component | undefined, pw: World |
   const at = attachOffset(c, parent);
   const lx = c.x + d.dx + at.x, ly = c.y + d.dy + at.y;
   const lrot = c.rotation + d.rotation;
-  const lsx = c.scaleX * d.scale, lsy = c.scaleY * d.scale;
-  if (!pw) return { x: lx, y: ly, rotation: lrot, scaleX: lsx, scaleY: lsy, opacity: c.opacity, visible: c.visible };
+  const z = worldZ(c, pw, c.z + (d.dz ?? 0));
+  const k = depthFactor(c, z, pw);
+  const lsx = c.scaleX * d.scale * k, lsy = c.scaleY * d.scale * k;
+  if (!pw) return { x: lx, y: ly, z, rotation: lrot, scaleX: lsx, scaleY: lsy, opacity: c.opacity, visible: c.visible };
   const mirror = Math.sign(pw.scaleX * pw.scaleY) || 1; // a mirrored parent mirrors child rotation
   let x = lx, y = ly;
   if (c.inherit.position) {
@@ -141,7 +193,7 @@ export function worldOf(c: Component, parent: Component | undefined, pw: World |
     y = pw.y + sx * sin + sy * cos;
   }
   return {
-    x, y,
+    x, y, z,
     rotation: (c.inherit.rotation ? pw.rotation : 0) + lrot * (c.inherit.rotation ? mirror : 1),
     scaleX: c.inherit.scale ? pw.scaleX * lsx : lsx,
     scaleY: c.inherit.scale ? pw.scaleY * lsy : lsy,
@@ -165,8 +217,12 @@ export function computeWorlds(idx: RigIndex, deltaOf: (id: string) => Delta | un
  * with no delta). Used to keep a component in place when it is reparented,
  * grouped or dragged on the canvas.
  */
-export function localFromWorld(c: Component, parent: Component | undefined, pw: World | undefined, world: Pick<World, "x" | "y" | "rotation" | "scaleX" | "scaleY">) {
-  if (!pw) return { x: world.x, y: world.y, rotation: world.rotation, scaleX: world.scaleX, scaleY: world.scaleY };
+export function localFromWorld(c: Component, parent: Component | undefined, pw: World | undefined, world: Pick<World, "x" | "y" | "rotation" | "scaleX" | "scaleY"> & { z?: number }) {
+  // depth: keep the world depth when given (reparenting), else the part's own Z; its size factor comes off the scale
+  const z = world.z ?? worldZ(c, pw, c.z);
+  const lz = z - (pw && c.inherit.position ? pw.z : 0);
+  const k = depthFactor(c, z, pw) || 1;
+  if (!pw) return { x: world.x, y: world.y, z: lz, rotation: world.rotation, scaleX: world.scaleX / k, scaleY: world.scaleY / k };
   const at = attachOffset(c, parent);
   const mirror = Math.sign(pw.scaleX * pw.scaleY) || 1;
   let x = world.x, y = world.y;
@@ -179,9 +235,10 @@ export function localFromWorld(c: Component, parent: Component | undefined, pw: 
   return {
     x: x - at.x,
     y: y - at.y,
+    z: lz,
     rotation: c.inherit.rotation ? (world.rotation - pw.rotation) * mirror : world.rotation,
-    scaleX: c.inherit.scale ? world.scaleX / (pw.scaleX || 1) : world.scaleX,
-    scaleY: c.inherit.scale ? world.scaleY / (pw.scaleY || 1) : world.scaleY,
+    scaleX: (c.inherit.scale ? world.scaleX / (pw.scaleX || 1) : world.scaleX) / k,
+    scaleY: (c.inherit.scale ? world.scaleY / (pw.scaleY || 1) : world.scaleY) / k,
   };
 }
 

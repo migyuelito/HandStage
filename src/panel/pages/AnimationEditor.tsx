@@ -9,6 +9,8 @@ import { AssetPicker } from "../components/AssetPicker";
 import { Card, ConfirmButton, Empty, Field, NumberInput, Select, Toggle } from "../components/ui";
 import { Preview } from "../components/Preview";
 import { useStore } from "../store";
+import { Split } from "../workspace";
+import { flipY } from "../../shared/canvasCoords";
 
 /** Keyframe animation editor: clips with part tracks, a timeline, preview and assignment. */
 export function AnimationEditor() {
@@ -57,7 +59,7 @@ export function AnimationEditor() {
           <p className="sub">Keyframe animations for any parts — fingers, hands, keys, the mouse, whole groups. Motion is added on top of everything else, so animations coexist with mappings, poses, routing and each other. Assign them to keys, combos, mouse, hand routing or hotkeys.</p>
         </div>
       </div>
-      <div className="anim-editor">
+      <Split id="anim-editor" fill panes={[{ size: 320, min: 240, max: 760 }, { min: 400 }]}>
         <Card title="Animations" actions={<button className="btn small" onClick={() => { let id = ""; editPreset((p) => { id = addClip(p, `Animation ${p.clips.length + 1}`).id; }, { immediate: true }); setSelClip(id); setSelKey(null); setPlayhead(0); }}><Plus size={14} /> New</button>}>
           {preset.clips.length === 0 && <Empty title="No animations yet">Create one, add parts as tracks, then add keyframes on the timeline.</Empty>}
           <div className="pose-list">
@@ -166,7 +168,7 @@ export function AnimationEditor() {
                   <div className="grid4">
                     <Field label="Time"><NumberInput value={key.t} min={0} max={clip.durationMs} suffix="ms" onChange={(v) => updKey((k) => { k.t = Math.round(v); })} /></Field>
                     <Field label="Move X"><NumberInput value={+key.dx.toFixed(2)} onChange={(v) => updKey((k) => { k.dx = v; })} /></Field>
-                    <Field label="Move Y"><NumberInput value={+key.dy.toFixed(2)} onChange={(v) => updKey((k) => { k.dy = v; })} /></Field>
+                    <Field label="Move Y" hint="+ up"><NumberInput value={flipY(+key.dy.toFixed(2))} onChange={(v) => updKey((k) => { k.dy = flipY(v); })} /></Field>
                     <Field label="Rotate"><NumberInput value={+key.rotation.toFixed(2)} suffix="°" onChange={(v) => updKey((k) => { k.rotation = v; })} /></Field>
                   </div>
                   <div className="grid4">
@@ -191,7 +193,7 @@ export function AnimationEditor() {
             </Card>
           )}
         </div>
-      </div>
+      </Split>
     </div>
   );
 }

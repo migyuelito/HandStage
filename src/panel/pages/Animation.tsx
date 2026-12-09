@@ -3,11 +3,16 @@ import { Crosshair } from "lucide-react";
 import { Card, Field, NumberInput, Select, Slider, Toggle } from "../components/ui";
 import { Preview } from "../components/Preview";
 import { onLiveInput, useStore } from "../store";
+import { useWs } from "../workspace";
+import { indexRig, treeRows } from "../../shared/rig";
+import type { Component, FollowSettings } from "../../shared/types";
+import { Split } from "../workspace";
 
 export function AnimationPage() {
   const { preset, settings, editPreset, patchSettings, screen } = useStore();
   const lastPos = useRef<{ x: number; y: number } | null>(null);
   const [countdown, setCountdown] = useState<{ corner: "tl" | "br"; n: number } | null>(null);
+  const [showAll, setShowAll] = useWs("timing.showAll", false);
 
   useEffect(() => onLiveInput((ev) => { if (ev.type === "pos") lastPos.current = { x: ev.x, y: ev.y }; }), []);
   useEffect(() => {
@@ -43,7 +48,7 @@ export function AnimationPage() {
           <p className="sub">Timing, speed and cursor-follow behaviour. Per-mapping options (priority, duration, transitions) live in Input Mapping.</p>
         </div>
       </div>
-      <div className="anim-layout">
+      <Split id="timing" fill panes={[{ min: 340 }, { size: 560, min: 340, max: 1400 }]}>
         <div className="col">
           <Card title="Global">
             <Toggle label="Animations enabled" hint="Off = frame animations freeze and transitions become instant (inputs still swap art)." checked={settings.animationsEnabled} onChange={(v) => patchSettings({ animationsEnabled: v })} />
@@ -90,33 +95,64 @@ export function AnimationPage() {
         <div className="col">
           <Card title="Preview"><Preview className="anim-preview" /></Card>
           <Card title="Parts that follow the cursor or pen">
-            <p className="hint">Pen: the part tracks the pen across the tablet while it is near (great for a stylus or a drawing hand) and glides back when it leaves. The part (and everything attached to it) stays in place and is nudged within this range as your cursor moves — great for a mouse + hand. For a cursor that roams freely, use a large range.</p>
-            {preset.components.filter((c) => !c.parentId || c.follow.enabled).map((el) => (
-              <div key={el.id} className="follow-row">
-                <Toggle label={el.name} checked={el.follow.enabled} onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.enabled = v; })} />
-                {el.follow.enabled && (
-                  <div className="grid4">
-                    <Field label="Range X"><NumberInput value={el.follow.rangeX} min={0} suffix="px" onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.rangeX = v; })} /></Field>
-                    <Field label="Range Y"><NumberInput value={el.follow.rangeY} min={0} suffix="px" onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.rangeY = v; })} /></Field>
-                    <Field label="Follow"><Select value={el.follow.source} onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.source = v; })} options={[{ value: "mouse", label: "Mouse cursor" }, { value: "pen", label: "Pen on tablet" }]} /></Field>
-                    <Field label="Tilt"><NumberInput value={el.follow.rotate} min={-90} max={90} suffix="°" onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.rotate = v; })} /></Field>
-                    {el.follow.source === "pen" && <Field label="Lean with pen" hint="Share of the pen's sideways tilt"><NumberInput value={Math.round(el.follow.tilt * 100)} min={-200} max={200} suffix="%" onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.tilt = v / 100; })} /></Field>}
-                    {el.follow.source === "pen" && <Field label="Pressure push" hint="Moves down at full pressure"><NumberInput value={el.follow.pressure} min={-500} max={500} suffix="px" onChange={(v) => editPreset((p) => { p.components.find((e) => e.id === el.id)!.follow.pressure = v; })} /></Field>}
-                    <div className="field">
-                      <span className="field-label">Invert</span>
-                      <div className="row gap">
-                        <label className="mini-check"><input type="checkbox" checked={el.follow.invertX} onChange={(e) => editPreset((p) => { p.components.find((x) => x.id === el.id)!.follow.invertX = e.target.checked; })} /> X</label>
-                        <label className="mini-check"><input type="checkbox" checked={el.follow.invertY} onChange={(e) => editPreset((p) => { p.components.find((x) => x.id === el.id)!.follow.invertY = e.target.checked; })} /> Y</label>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
+            <p className="hint">The part (and everything attached to it) is nudged within these limits as your cursor or pen moves; each direction has its own limit, so movement can be lopsided. Pen: tracks the pen while it is near and glides back when it leaves. Depth (Z) makes the part grow toward you or shrink away using its Rig Editor perspective; HandStage has no real depth sensor, so Z is driven by an input you choose.</p>
+            {(() => {
+              const idx = indexRig(preset.components);
+              const rows = treeRows(idx);
+              // groups and top-level parts first; children only on demand (their motion adds to their group's)
+              const shown = rows.filter((c) => showAll || !c.parentId || c.follow.enabled);
+              return <>
+                {rows.some((c) => c.parentId && !c.follow.enabled) && <Toggle label="Show every part (child overrides)" hint="A child's own follow adds on top of what its group already does." checked={showAll} onChange={setShowAll} />}
+                {shown.map((el) => <FollowRow key={el.id} c={el} depth={idx.depth.get(el.id) ?? 0} />)}
+              </>;
+            })()}
             {!preset.components.length && <span className="hint">No components yet.</span>}
           </Card>
         </div>
-      </div>
+      </Split>
+    </div>
+  );
+}
+
+const Z_SOURCES: { value: FollowSettings["zSource"]; label: string }[] = [
+  { value: "none", label: "Off (Rig Editor Z only)" },
+  { value: "cursorY", label: "Cursor up / down" },
+  { value: "cursorX", label: "Cursor left / right" },
+  { value: "penPressure", label: "Pen pressure" },
+];
+
+/** One part's follow settings: source, six directional limits, depth input. */
+function FollowRow({ c, depth }: { c: Component; depth: number }) {
+  const editPreset = useStore((s) => s.editPreset);
+  const f = c.follow;
+  const set = (fn: (x: FollowSettings) => void) => editPreset((p) => { const x = p.components.find((e) => e.id === c.id); if (x) fn(x.follow); });
+  const dir = (label: string, hint: string, key: "xNeg" | "xPos" | "yNeg" | "yPos" | "zNeg" | "zPos", unit = "px") => (
+    <Field label={label} hint={hint}><NumberInput value={f[key]} min={0} suffix={unit} onChange={(v) => set((x) => { x[key] = Math.max(0, v); })} /></Field>
+  );
+  return (
+    <div className="follow-row" style={{ marginLeft: depth * 16 }}>
+      <Toggle label={<>{c.name} <span className="tree-type">{c.type}</span></>} checked={f.enabled} onChange={(v) => set((x) => { x.enabled = v; })} />
+      {f.enabled && (
+        <>
+          <div className="grid4">
+            <Field label="Follow"><Select value={f.source} onChange={(v) => set((x) => { x.source = v; })} options={[{ value: "mouse", label: "Mouse cursor" }, { value: "pen", label: "Pen on tablet" }]} /></Field>
+            <Field label="Tilt" hint="at the X limits"><NumberInput value={f.rotate} min={-90} max={90} suffix="°" onChange={(v) => set((x) => { x.rotate = v; })} /></Field>
+            {f.source === "pen" && <Field label="Lean with pen" hint="Share of the pen's sideways tilt"><NumberInput value={Math.round(f.tilt * 100)} min={-200} max={200} suffix="%" onChange={(v) => set((x) => { x.tilt = v / 100; })} /></Field>}
+            {f.source === "pen" && <Field label="Pressure push" hint="Moves down at full pressure"><NumberInput value={f.pressure} min={-500} max={500} suffix="px" onChange={(v) => set((x) => { x.pressure = v; })} /></Field>}
+          </div>
+          <div className="dir-grid">
+            <span className="dir-axis">X</span>{dir("−X ←", "left", "xNeg")}{dir("+X →", "right", "xPos")}
+            <label className="mini-check"><input type="checkbox" checked={f.invertX} onChange={(e) => set((x) => { x.invertX = e.target.checked; })} /> Invert</label>
+            <span className="dir-axis">Y</span>{dir("−Y ↓", "down", "yNeg")}{dir("+Y ↑", "up", "yPos")}
+            <label className="mini-check"><input type="checkbox" checked={f.invertY} onChange={(e) => set((x) => { x.invertY = e.target.checked; })} /> Invert</label>
+            <span className="dir-axis">Z</span>{dir("−Z", "away", "zNeg", "")}{dir("+Z", "toward you", "zPos", "")}
+            <label className="mini-check"><input type="checkbox" checked={f.invertZ} disabled={f.zSource === "none"} onChange={(e) => set((x) => { x.invertZ = e.target.checked; })} /> Invert</label>
+          </div>
+          <Field label="Depth (Z) driven by" hint={f.zSource === "cursorY" ? "Cursor up = +Z (toward you), down = −Z" : f.zSource === "cursorX" ? "Cursor right = +Z, left = −Z" : f.zSource === "penPressure" ? "Harder = +Z; the pen leaving the tablet glides back" : "Depth only comes from the Rig Editor Z value"}>
+            <Select value={f.zSource} onChange={(v) => set((x) => { x.zSource = v; })} options={Z_SOURCES} />
+          </Field>
+        </>
+      )}
     </div>
   );
 }

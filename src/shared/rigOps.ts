@@ -32,6 +32,26 @@ export function reparentKeepWorld(p: Preset, id: string, newParent: string | nul
   return true;
 }
 
+/**
+ * Tree drag-and-drop. "inside": becomes the target's front-most child.
+ * "before" / "after": becomes the target's sibling shown just above / below it
+ * in the tree, i.e. drawn just in front of / behind it. Keeps the part where
+ * it is on the canvas. Refuses moves into itself or its own descendants.
+ */
+export function moveInTree(p: Preset, id: string, targetId: string, where: "before" | "inside" | "after"): boolean {
+  const idx = indexRig(p.components);
+  const c = find(p, id), t = find(p, targetId);
+  if (!c || !t || id === targetId) return false;
+  const parent = where === "inside" ? targetId : (t.parentId && idx.byId.has(t.parentId) ? t.parentId : null);
+  if (wouldCycle(idx, id, parent)) return false;
+  if ((c.parentId && idx.byId.has(c.parentId) ? c.parentId : null) !== parent) reparentKeepWorld(p, id, parent);
+  p.components.splice(p.components.indexOf(c), 1);
+  if (where === "inside") { p.components.push(c); return true; } // last = the parent's front-most child
+  // draw order is array order: in front of the target = right after it
+  p.components.splice(p.components.indexOf(t) + (where === "before" ? 1 : 0), 0, c);
+  return true;
+}
+
 /** Copies a component and all its descendants (new ids), offset so the copy is visible. */
 export function duplicateSubtree(p: Preset, id: string, offset = 30): string | null {
   const idx = indexRig(p.components);

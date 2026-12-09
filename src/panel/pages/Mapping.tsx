@@ -12,6 +12,8 @@ import { Preview } from "../components/Preview";
 import { VirtualKeyboard } from "../components/VirtualKeyboard";
 import { useStore } from "../store";
 import { componentOptions, componentPath, descendants, indexRig } from "../../shared/rig";
+import { Split } from "../workspace";
+import { flipY } from "../../shared/canvasCoords";
 
 export function triggerLabel(t: Trigger, p: Preset): string {
   switch (t.type) {
@@ -187,7 +189,7 @@ export function MappingPage() {
       </div>
       {!preset.components.length && <div className="banner warn"><AlertTriangle size={16} /> Add a component in the Rig Editor first — mappings need a target.</div>}
 
-      <div className="map-layout">
+      <Split id="map" fill panes={[{ min: 340 }, { size: 560, min: 400, max: 1400 }]}>
         <div className="col">
           <div className="toolbar">
             <span className="search"><Search size={15} /><input placeholder="Search mappings…" value={q} onChange={(e) => setQ(e.target.value)} /></span>
@@ -231,7 +233,7 @@ export function MappingPage() {
             <Card><Empty title="Select a mapping to edit it" /></Card>
           )}
         </div>
-      </div>
+      </Split>
       {groupsOpen && <GroupsModal onClose={() => setGroupsOpen(false)} />}
       {jsonOpen && <JsonModal onClose={() => setJsonOpen(false)} />}
     </div>
@@ -366,7 +368,7 @@ export function MappingEditor({ m, preset, update, onDuplicate, onDelete, onTest
         <h4>Move / rotate / scale while active</h4>
         <div className="grid4">
           <Field label="Offset X"><NumberInput value={m.offsetX} suffix="px" onChange={(v) => update((x) => { x.offsetX = v; })} /></Field>
-          <Field label="Offset Y"><NumberInput value={m.offsetY} suffix="px" onChange={(v) => update((x) => { x.offsetY = v; })} /></Field>
+          <Field label="Offset Y" hint="+ up"><NumberInput value={flipY(m.offsetY)} suffix="px" onChange={(v) => update((x) => { x.offsetY = flipY(v); })} /></Field>
           <Field label="Rotate"><NumberInput value={m.rotate} suffix="°" onChange={(v) => update((x) => { x.rotate = v; })} /></Field>
           <Field label="Scale"><NumberInput value={m.scale} step={0.05} min={0.01} onChange={(v) => update((x) => { x.scale = v; })} /></Field>
         </div>

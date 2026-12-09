@@ -9,6 +9,7 @@ import { Preview } from "../components/Preview";
 import { useStore } from "../store";
 import { triggerLabel } from "./Mapping";
 import { componentPath, descendants, indexRig } from "../../shared/rig";
+import { Split } from "../workspace";
 
 /**
  * Visual art-state board: every element → layer → its idle art and every state
@@ -49,7 +50,7 @@ export function StatesPage() {
         </div>
       </div>
 
-      <div className="states-layout">
+      <Split id="states" fill panes={[{ size: 420, min: 300, max: 1100 }, { min: 360 }]}>
         <div className="col states-preview">
           <Card title="Preview" actions={<>
             <Toggle label="Real input" checked={live} onChange={setLive} />
@@ -111,7 +112,7 @@ export function StatesPage() {
             </Card>
           ))}
         </div>
-      </div>
+      </Split>
     </div>
   );
 }

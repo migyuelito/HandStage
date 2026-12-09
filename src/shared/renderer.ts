@@ -14,7 +14,7 @@
 //   timed states, cursor smoothing). When idle, the overlay costs ~0% CPU.
 
 import { Engine } from "./engine";
-import { artScreenRotation, computeWorlds, cssTransform, EASE, indexRig, localToCanvas, NO_DELTA, worldOf, type Delta, type RigIndex, type World } from "./rig";
+import { artScreenRotation, computeWorlds, cssTransform, EASE, followTarget, followTilt, indexRig, localToCanvas, NO_DELTA, worldOf, type Delta, type RigIndex, type World } from "./rig";
 import type { Asset, Component, InputEvent, Library, LiveSettings, Preset, ScreenRect } from "./types";
 
 export interface RendererOptions {
@@ -178,6 +178,7 @@ interface ComponentView {
   tween: Tween | null;
   fx: number;       // smoothed cursor-follow offset
   fy: number;
+  fz: number;       // smoothed follow depth
 }
 
 const sameDelta = (a: Delta, b: Delta) => a.dx === b.dx && a.dy === b.dy && a.rotation === b.rotation && a.scale === b.scale;
@@ -239,7 +240,7 @@ export class Renderer {
     }
     if (rigChanged) {
       // a new rig starts clean: no motion carried over from parts of the old view/preset
-      for (const v of this.views.values()) { v.cur = { ...NO_DELTA }; v.tween = null; v.fx = 0; v.fy = 0; }
+      for (const v of this.views.values()) { v.cur = { ...NO_DELTA }; v.tween = null; v.fx = 0; v.fy = 0; v.fz = 0; }
     }
     this.stage.style.width = `${preset.canvas.width}px`;
     this.stage.style.height = `${preset.canvas.height}px`;
@@ -271,7 +272,7 @@ export class Renderer {
       if (old) { old.base.destroy(); old.overlays.forEach((s) => s.destroy()); }
       // keep motion state so an asset edit doesn't make a moving part jump
       old?.label?.remove();
-      keep.set(c.id, { base: new Sprite(this.stage, this, false), label: null, labelKey: "", labelTf: "", overlays: new Map(), cur: old?.cur ?? { ...NO_DELTA }, tween: null, fx: old?.fx ?? 0, fy: old?.fy ?? 0 });
+      keep.set(c.id, { base: new Sprite(this.stage, this, false), label: null, labelKey: "", labelTf: "", overlays: new Map(), cur: old?.cur ?? { ...NO_DELTA }, tween: null, fx: old?.fx ?? 0, fy: old?.fy ?? 0, fz: old?.fz ?? 0 });
     }
     for (const [id, v] of this.views) if (!keep.has(id)) { v.base.destroy(); v.overlays.forEach((s) => s.destroy()); v.label?.remove(); }
     this.views = keep;
@@ -357,14 +358,16 @@ export class Renderer {
       if (c.follow.enabled && (byPen || (this.live.mouseMoveEnabled && !this.engine.handAway(c.id, this.holdHands)))) {
         // pen: track the pen while it is near the tablet, glide back to rest when it leaves
         const src = byPen ? (penNow.near ? pen : { x: 0, y: 0 }) : cursor;
-        const gx = src.x * c.follow.rangeX * (c.follow.invertX ? -1 : 1);
-        const gy = src.y * c.follow.rangeY * (c.follow.invertY ? -1 : 1) + (byPen ? penNow.pressure * c.follow.pressure : 0);
+        const g = followTarget(c.follow, src, cursor, penNow);
+        const gx = g.x, gy = g.y + (byPen ? penNow.pressure * c.follow.pressure : 0), gz = g.z;
+        // depth eases with the same smoothing as X / Y, so size never jumps
         v.fx += (gx - v.fx) * alpha;
         v.fy += (gy - v.fy) * alpha;
-        if (Math.abs(gx - v.fx) > 0.05 || Math.abs(gy - v.fy) > 0.05) more = true;
-        fRot = (c.follow.rangeX ? (v.fx / c.follow.rangeX) * c.follow.rotate : 0) + (byPen && penNow.near ? penNow.tiltX * c.follow.tilt : 0);
+        v.fz += (gz - v.fz) * alpha;
+        if (Math.abs(gx - v.fx) > 0.05 || Math.abs(gy - v.fy) > 0.05 || Math.abs(gz - v.fz) > 0.05) more = true;
+        fRot = followTilt(c.follow, v.fx) + (byPen && penNow.near ? penNow.tiltX * c.follow.tilt : 0);
       } else {
-        v.fx = 0; v.fy = 0;
+        v.fx = 0; v.fy = 0; v.fz = 0;
       }
 
       // A routed hand's root takes its position from the hand state machine.
@@ -373,7 +376,7 @@ export class Renderer {
       // animation clips add their motion on top (children follow); opacity multiplies down the tree
       const cd = this.engine.clipDelta(c.id);
       const w = worldOf(cc, parent, pw, {
-        dx: v.cur.dx + v.fx + (cd?.dx ?? 0), dy: v.cur.dy + v.fy + (cd?.dy ?? 0),
+        dx: v.cur.dx + v.fx + (cd?.dx ?? 0), dy: v.cur.dy + v.fy + (cd?.dy ?? 0), dz: v.fz,
         rotation: v.cur.rotation + fRot + (cd?.rotation ?? 0), scale: v.cur.scale * (cd?.scale ?? 1),
       });
       if (cd) w.opacity *= cd.opacity;

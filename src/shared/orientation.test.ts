@@ -7,7 +7,7 @@ import { Engine } from "./engine";
 import { defaultComponent, normalizeComponent, normalizePreset } from "./schema";
 
 const LIB = { assets: [], categories: [], collections: [] };
-const W: World = { x: 100, y: 50, rotation: 30, scaleX: 2, scaleY: 2, opacity: 1, visible: true };
+const W: World = { x: 100, y: 50, z: 0, rotation: 30, scaleX: 2, scaleY: 2, opacity: 1, visible: true };
 
 describe("image-only orientation (art rotation / flip)", () => {
   it("turns and flips the image around its own centre, after the part's transform", () => {

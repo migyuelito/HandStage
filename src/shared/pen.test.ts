@@ -95,7 +95,7 @@ describe("drawing tablet rig", () => {
     const { group, stylus } = generateTablet(p, { buttons: 2 });
     const byName = (n: string) => p.components.find((c) => c.name === n)!;
     expect(p.components.filter((c) => c.parentId === group).map((c) => c.name)).toEqual(["Tablet body", "Drawing area", "Express key 1", "Express key 2", "Stylus"]);
-    expect(p.components.find((c) => c.id === stylus)!.follow).toMatchObject({ enabled: true, source: "pen", rangeX: 130, rangeY: 80 });
+    expect(p.components.find((c) => c.id === stylus)!.follow).toMatchObject({ enabled: true, source: "pen", xNeg: 130, xPos: 130, yNeg: 80, yPos: 80 });
     const e = new Engine();
     e.setPreset(p, LIB, 0);
     const on = (n: string, t: number) => e.bindActive(byName(n).id, t);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeWorlds, indexRig, treeRows } from "./rig";
-import { addComponent, deleteSubtree, duplicateSubtree, groupComponent, indent, isLocked, moveAmongSiblings, nudge, outdent, reparentKeepWorld, setAllLocked, ungroup } from "./rigOps";
+import { addComponent, deleteSubtree, duplicateSubtree, groupComponent, indent, isLocked, moveAmongSiblings, moveInTree, nudge, outdent, reparentKeepWorld, setAllLocked, ungroup } from "./rigOps";
 import { defaultMapping, normalizePreset } from "./schema";
 
 function rig() {
@@ -23,6 +23,34 @@ const sameWorld = (a: ReturnType<typeof world>, b: ReturnType<typeof world>) => 
 };
 
 describe("rig editing operations", () => {
+  it("tree drag-and-drop reorders, reparents and refuses cycles", () => {
+    const p = rig();
+    const rows = () => treeRows(indexRig(p.components)).map((c) => c.id);
+    const f = world(p, "finger"), n = world(p, "nail");
+    // drop the finger above the mouse: a root sibling drawn in front of it
+    expect(moveInTree(p, "finger", "mouse", "before")).toBe(true);
+    expect(p.components.find((c) => c.id === "finger")!.parentId).toBeNull();
+    expect(rows()).toEqual(["finger", "nail", "mouse", "hand"]);
+    sameWorld(world(p, "finger"), f);
+    sameWorld(world(p, "nail"), n);
+    // below the mouse: drawn behind it
+    expect(moveInTree(p, "finger", "mouse", "after")).toBe(true);
+    expect(rows()).toEqual(["mouse", "finger", "nail", "hand"]);
+    // into the hand, then re-dropping inside makes it the front-most child again
+    expect(moveInTree(p, "mouse", "hand", "inside")).toBe(true);
+    expect(moveInTree(p, "finger", "hand", "inside")).toBe(true);
+    expect(moveInTree(p, "mouse", "hand", "inside")).toBe(true);
+    expect(rows()).toEqual(["hand", "mouse", "finger", "nail"]);
+    sameWorld(world(p, "finger"), f);
+    // invalid: into itself, into its own child, next to its own child
+    expect(moveInTree(p, "finger", "finger", "inside")).toBe(false);
+    expect(moveInTree(p, "finger", "nail", "inside")).toBe(false);
+    expect(moveInTree(p, "hand", "nail", "before")).toBe(false);
+    // nothing lost or duplicated, mappings untouched
+    expect(p.components.map((c) => c.id).sort()).toEqual(["finger", "hand", "mouse", "nail"]);
+    expect(p.mappings.map((m) => m.componentId)).toEqual(["finger", "mouse"]);
+  });
+
   it("reparent keeps the world pose and refuses cycles", () => {
     const p = rig();
     const before = world(p, "finger"), nailBefore = world(p, "nail");

@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { startPanel, useStore, type Page } from "./store";
 import { api, errText } from "./api";
+import { useWs } from "./workspace";
 import { Dashboard } from "./pages/Dashboard";
 import { LivePreview } from "./pages/LivePreview";
 import { ArtLibrary } from "./pages/ArtLibrary";
@@ -38,6 +39,7 @@ const NAV: { id: Page; label: string; icon: React.ReactNode }[] = [
 
 export default function App() {
   const { ready, page, setPage, settings, status, preset, toasts, dismiss, action, toast, refresh } = useStore();
+  const [sidebarW, setSidebarW] = useWs("app.sidebar", 220);
 
   useEffect(() => {
     startPanel();
@@ -85,8 +87,18 @@ export default function App() {
   }[page];
 
   return (
-    <div className="app">
+    <div className="app" style={{ gridTemplateColumns: `${sidebarW}px 1fr` }}>
       <aside className="sidebar">
+        <div className="sidebar-resize" title="Drag to resize the sidebar · double-click to restore" onDoubleClick={() => setSidebarW(220)}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            const el = e.currentTarget, x0 = e.clientX, w0 = sidebarW;
+            el.setPointerCapture(e.pointerId);
+            document.body.classList.add("resizing-x");
+            const move = (ev: PointerEvent) => setSidebarW(Math.round(Math.max(64, Math.min(420, w0 + ev.clientX - x0))));
+            const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); document.body.classList.remove("resizing-x"); };
+            el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+          }} />
         <div className="brand"><div className="logo-mark" /> <span>HandStage</span></div>
         <nav>
           {NAV.map((n) => (
@@ -96,7 +108,7 @@ export default function App() {
           ))}
         </nav>
         <div className="sidebar-foot">
-          <div className="hint">v{status?.version ?? "1.1.0"} · offline · no telemetry</div>
+          <div className="hint">v{status?.version ?? "1.2.0"} · offline · no telemetry</div>
         </div>
       </aside>
       <main className="main">

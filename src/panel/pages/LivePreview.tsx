@@ -8,6 +8,7 @@ import { Preview } from "../components/Preview";
 import { VirtualKeyboard } from "../components/VirtualKeyboard";
 import { onLiveInput, useStore } from "../store";
 import { keyLabel } from "../../shared/keys";
+import { Split } from "../workspace";
 
 export function LivePreview() {
   const { preset, screen, settings } = useStore();
@@ -83,7 +84,7 @@ export function LivePreview() {
         </div>
       </div>
 
-      <div className="preview-layout">
+      <Split id="preview" fill panes={[{ min: 360 }, { size: 340, min: 260, max: 900 }]}>
         <Preview live={live} checker={checker} className="big-preview" onRenderer={setRenderer}>
           {!settings.overlayVisible && <div className="preview-badge warn">Overlay is hidden in OBS</div>}
           {settings.trackingPaused && <div className="preview-badge warn" style={{ top: 44 }}>Tracking paused</div>}
@@ -123,7 +124,7 @@ export function LivePreview() {
             <button className="btn ghost small mt" onClick={() => { sim({ type: "reset" }); setHeld(new Set()); setButtons(new Set()); }}><RotateCcw size={14} /> Reset preview</button>
           </Card>
         </div>
-      </div>
+      </Split>
 
       <Card title="Simulated keyboard" actions={<span className="hint">Hold keys with the mouse. Highlighted outline = mapped key.</span>}>
         <VirtualKeyboard compact active={held} mapped={mapped} onPress={press} />

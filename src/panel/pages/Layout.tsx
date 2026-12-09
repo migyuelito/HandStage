@@ -2,25 +2,28 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Plus, Trash2, Eye, EyeOff, Lock, Unlock, ArrowUp, ArrowDown, Undo2, Redo2, Home, Copy, Group, Ungroup,
   IndentIncrease, IndentDecrease, AlignCenterHorizontal, AlignCenterVertical, Link2, Link2Off, CornerDownRight,
+  PanelLeft, PanelRight, Maximize2, Minimize2,
 } from "lucide-react";
 import type { Renderer } from "../../shared/renderer";
-import { computeWorlds, indexRig, localFromWorld, treeRows } from "../../shared/rig";
+import { computeWorlds, depthScale, descendants, indexRig, localFromWorld, treeRows } from "../../shared/rig";
 import { anchorPoint } from "../../shared/hands";
 import { moveAnchorTo } from "../../shared/handOps";
 import {
-  addComponent, deleteSubtree, duplicateSubtree, groupComponent, indent, isLocked, moveAmongSiblings, nudge, outdent,
+  addComponent, deleteSubtree, duplicateSubtree, groupComponent, indent, isLocked, moveAmongSiblings, moveInTree, nudge, outdent,
   reparentKeepWorld, setAllLocked, ungroup,
 } from "../../shared/rigOps";
 import { uid } from "../../shared/schema";
+import { flipY, fromEditor, toEditor } from "../../shared/canvasCoords";
 import type { Anchor, Component, HandDef, Preset } from "../../shared/types";
 import { AssetPicker } from "../components/AssetPicker";
-import { Card, ConfirmButton, Empty, Field, NumberInput, Toggle } from "../components/ui";
+import { Card, ConfirmButton, Empty, Field, NumberInput, Select, Slider, Toggle } from "../components/ui";
 import { Preview } from "../components/Preview";
 import { ViewManager } from "../components/ViewManager";
 import { PoseEditor } from "../components/PoseEditor";
 import { KeyboardModal, LabelSection, MouseModal, TabletModal } from "../components/DeviceTools";
 import { BindingList } from "../components/BindingList";
 import { useStore } from "../store";
+import { Split, useWs } from "../workspace";
 
 const CANVAS_PRESETS = [[1920, 1080], [1280, 720], [1000, 560], [800, 450], [1080, 1080], [1080, 1920]];
 const TYPES = ["group", "sprite", "hand", "palm", "finger", "joint", "sleeve", "accessory", "mouse", "mouse button", "keyboard", "key", "effect"];
@@ -30,18 +33,24 @@ export function LayoutEditor() {
   const { preset, editPreset, setPreset } = useStore();
   const [renderer, setRenderer] = useState<Renderer | null>(null);
   const [selId, setSelId] = useState<string | null>(null);
-  const [grid, setGrid] = useState(20);
-  const [snap, setSnap] = useState(true);
-  const [guides, setGuides] = useState(true);
-  const [checker, setChecker] = useState(true);
-  const [showAnchors, setShowAnchors] = useState(true);
+  // editor view preferences live in the workspace (they survive restarts, independent of the project)
+  const [grid, setGrid] = useWs("rig.grid", 20);
+  const [snap, setSnap] = useWs("rig.snap", true);
+  const [guides, setGuides] = useWs("rig.guides", true);
+  const [checker, setChecker] = useWs("rig.checker", true);
+  const [showAnchors, setShowAnchors] = useWs("rig.anchors", true);
+  const [showTree, setShowTree] = useWs("rig.showTree", true);
+  const [showProps, setShowProps] = useWs("rig.showProps", true);
+  const [maxCanvas, setMaxCanvas] = useWs("rig.maxCanvas", false);
   /** Hands the editor preview has sent to an anchor (cleared by clicking the empty canvas). */
   const previewed = useRef(new Set<string>());
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [dragOver, setDragOver] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState<{ id: string; where: "before" | "inside" | "after" } | null>(null);
   const [editingPose, setEditingPose] = useState<string | null>(null);
   const [gen, setGen] = useState<"keyboard" | "mouse" | "tablet" | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
+  /** The tree row being dragged (dataTransfer can't be read during dragover). */
+  const dragId = useRef<string | null>(null);
   const past = useRef<Preset[]>([]);
   const future = useRef<Preset[]>([]);
   const [, force] = useState(0);
@@ -197,9 +206,14 @@ export function LayoutEditor() {
       <div className="page-head">
         <div>
           <h1>Rig Editor</h1>
-          <p className="sub">Build rigs from any number of parts. Drag to move · corner handle to scale · top handle to rotate · arrows nudge (Shift = 10px) · Ctrl+Z / Ctrl+Y. Drag parts in the tree onto another part to attach them. Drag the round pins to place where routed hands rest (anchors).</p>
+          <p className="sub">Build rigs from any number of parts. Drag to move · corner handle to scale · top handle to rotate · arrows nudge (Shift = 10px) · Ctrl+Z / Ctrl+Y. In the tree, drag a part onto the top or bottom edge of a row to draw it in front of or behind that part, or onto the middle to attach it. Locked parts stay visible but clicks pass through them. Coordinates: (0, 0) is the canvas centre, +X right, +Y up. Drag the round pins to place where routed hands rest (anchors).</p>
         </div>
         <div className="row gap">
+          <span className="ws-tools">
+            <button className={`icon-btn small ${showTree && !maxCanvas ? "on" : ""}`} title="Show / hide the Components and Poses panel" onClick={() => { setMaxCanvas(false); setShowTree(!showTree || maxCanvas); }}><PanelLeft size={15} /></button>
+            <button className={`icon-btn small ${maxCanvas ? "on" : ""}`} title={maxCanvas ? "Restore the panels" : "Maximize the canvas (hide the side panels)"} onClick={() => setMaxCanvas(!maxCanvas)}>{maxCanvas ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
+            <button className={`icon-btn small ${showProps && !maxCanvas ? "on" : ""}`} title="Show / hide the Properties panel" onClick={() => { setMaxCanvas(false); setShowProps(!showProps || maxCanvas); }}><PanelRight size={15} /></button>
+          </span>
           <button className="btn small" onClick={undo} disabled={!past.current.length}><Undo2 size={15} /> Undo</button>
           <button className="btn small" onClick={redo} disabled={!future.current.length}><Redo2 size={15} /> Redo</button>
           <button className="btn small" title={allLocked ? "Unlock every part" : "Lock every part against accidental edits"} onClick={() => commit((p) => setAllLocked(p, !allLocked))}>{allLocked ? <Unlock size={15} /> : <Lock size={15} />} {allLocked ? "Unlock rig" : "Lock rig"}</button>
@@ -210,33 +224,51 @@ export function LayoutEditor() {
 
       <ViewManager />
 
-      <div className="rig-layout">
-        <div className="col rig-left">
-        <Card title="Components" className="rig-tree-card" actions={<>
+      <Split id="rig" fill panes={[
+        { size: 300, min: 220, max: 760, hidden: !showTree || maxCanvas },
+        { min: 320 },
+        { size: 360, min: 300, max: 860, hidden: !showProps || maxCanvas },
+      ]}>
+        <Split id="rig-left" dir="col" panes={[{ size: 420, min: 140, max: 3000 }, { min: 90 }]}>
+        <Card title="Components" className="rig-tree-card fill" actions={<>
           <button className="btn small ghost" title="Build a keyboard from individual bound keys" onClick={() => setGen("keyboard")}>Keyboard…</button>
           <button className="btn small ghost" title="Build a mouse from bound parts" onClick={() => setGen("mouse")}>Mouse…</button>
           <button className="btn small ghost" title="Build a drawing tablet with a stylus that follows the pen" onClick={() => setGen("tablet")}>Tablet…</button>
           <button className="btn small" title="Add a top-level component" onClick={() => addNew(null)}><Plus size={14} /> Add</button>
         </>}>
           {preset.components.length === 0 && <Empty title="No components yet">A component is any part of your rig: a hand, a finger, a sleeve, the mouse, one key… Parts can contain parts.</Empty>}
-          <div className={`rig-tree ${dragOver === "__root" ? "drop-root" : ""}`}
-            onDragOver={(e) => { e.preventDefault(); setDragOver("__root"); }}
+          {preset.components.length > 0 && <div className="tree-order-hint"><span>▲ drawn in front</span><span>▼ drawn behind</span></div>}
+          <div className={`rig-tree ${dragOver?.id === "__root" ? "drop-root" : ""}`}
+            onDragOver={(e) => { e.preventDefault(); setDragOver({ id: "__root", where: "inside" }); }}
             onDragLeave={() => setDragOver(null)}
-            onDrop={(e) => { e.preventDefault(); setDragOver(null); const id = e.dataTransfer.getData("text/hs-comp"); if (id) commit((p) => { reparentKeepWorld(p, id, null); }); }}>
+            onDrop={(e) => { e.preventDefault(); setDragOver(null); dragId.current = null; const id = e.dataTransfer.getData("text/hs-comp"); if (id) commit((p) => { reparentKeepWorld(p, id, null); }); }}>
             {treeRows(idx).map((c) => {
               const depth = idx.depth.get(c.id) ?? 0;
               const locked = isLocked(preset, c.id);
+              const drop = dragOver?.id === c.id ? dragOver.where : null;
+              // invalid targets (itself, its own children) show no drop marker
+              const canDrop = () => dragId.current !== null && dragId.current !== c.id && !descendants(idx, dragId.current).includes(c.id);
               return (
-                <div key={c.id} className={`tree-row ${c.id === selId ? "sel" : ""} ${dragOver === c.id ? "drop" : ""} ${c.visible ? "" : "dim"}`}
+                <div key={c.id} className={`tree-row ${c.id === selId ? "sel" : ""} ${drop ? `drop-${drop}` : ""} ${c.visible ? "" : "dim"} ${locked ? "locked" : ""}`}
                   style={{ paddingLeft: 6 + depth * 16 }}
-                  draggable
-                  onDragStart={(e) => { e.dataTransfer.setData("text/hs-comp", c.id); e.stopPropagation(); }}
-                  onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(c.id); }}
+                  title={locked ? "Locked: it can be selected but not moved or edited" : "Drag onto the top / bottom edge of a row to put it in front of / behind that part, or onto the middle to attach it"}
+                  draggable={!locked}
+                  onDragStart={(e) => { dragId.current = c.id; e.dataTransfer.setData("text/hs-comp", c.id); e.dataTransfer.effectAllowed = "move"; e.stopPropagation(); }}
+                  onDragEnd={() => { dragId.current = null; setDragOver(null); }}
+                  onDragOver={(e) => {
+                    e.preventDefault(); e.stopPropagation();
+                    if (!canDrop()) { e.dataTransfer.dropEffect = "none"; setDragOver(null); return; }
+                    const r = e.currentTarget.getBoundingClientRect(), f = (e.clientY - r.top) / r.height;
+                    const where = f < 0.3 ? "before" : f > 0.7 ? "after" : "inside";
+                    if (dragOver?.id !== c.id || dragOver.where !== where) setDragOver({ id: c.id, where });
+                  }}
                   onDragLeave={() => setDragOver(null)}
                   onDrop={(e) => {
                     e.preventDefault(); e.stopPropagation(); setDragOver(null);
                     const id = e.dataTransfer.getData("text/hs-comp");
-                    if (id && id !== c.id) commit((p) => { reparentKeepWorld(p, id, c.id); });
+                    const ok = canDrop();
+                    dragId.current = null;
+                    if (id && drop && ok) commit((p) => { moveInTree(p, id, c.id, drop); });
                   }}
                   onClick={() => setSelId(c.id)}>
                   {depth > 0 && <CornerDownRight size={12} className="muted" />}
@@ -264,13 +296,10 @@ export function LayoutEditor() {
           )}
         </Card>
         <PoseEditor commit={commit} editing={editingPose} setEditing={setEditingPose} />
-        {gen === "keyboard" && <KeyboardModal onClose={() => setGen(null)} commit={commit} />}
-        {gen === "mouse" && <MouseModal onClose={() => setGen(null)} commit={commit} />}
-        {gen === "tablet" && <TabletModal onClose={() => setGen(null)} commit={commit} />}
-        </div>
+        </Split>
 
-        <div className="col">
-          <div className="layout-canvas-wrap">
+        <Split id="rig-center" dir="col" panes={[{ min: 180 }, { size: 150, min: 60, max: 900 }]}>
+          <div className="layout-canvas-wrap" style={{ height: "100%" }}>
             <Preview checker={checker} className="layout-preview" onRenderer={(r) => { if (r) r.holdHands = true; setRenderer(r); }}>
               <div className="editor-layer" ref={hostRef} onPointerDown={() => { setSelId(null); clearPreviewHands(); }}>
                 <div className="editor-canvas" style={{ width: cw, height: ch, transform: `translate(${ox}px, ${oy}px) scale(${k})`, backgroundSize: guides && grid > 1 ? `${grid}px ${grid}px` : undefined }} data-grid={guides && grid > 1 ? "on" : "off"}>
@@ -282,7 +311,7 @@ export function LayoutEditor() {
                     const locked = isLocked(preset, c.id);
                     return (
                       <div key={c.id} className={`el-box ${isSel ? "sel" : ""} ${locked ? "locked" : ""} ${c.assetId ? "" : "group-box"}`}
-                        style={{ left: b.cx, top: b.cy, width: b.w, height: b.h, transform: `translate(-50%,-50%) rotate(${b.rotation}deg)`, borderWidth: 2 / k }}
+                        style={{ left: b.cx, top: b.cy, width: b.w, height: b.h, transform: `translate(-50%,-50%) rotate(${b.rotation}deg)`, borderWidth: 2 / k, pointerEvents: locked ? "none" : undefined }}
                         onPointerDown={(e) => startDrag(e, c, "move")}>
                         <span className="el-label" style={{ transform: `scale(${1 / k})` }}>{c.name}{locked && " 🔒"}</span>
                         {isSel && !locked && (
@@ -338,14 +367,17 @@ export function LayoutEditor() {
             </div>
             <p className="hint">Set your OBS Browser Source to the same width and height as the canvas for pixel-perfect output.</p>
           </Card>
-        </div>
+        </Split>
 
-        <div className="col side">
+        <div className="col">
           {sel ? <Properties key={sel.id} c={sel} preset={preset} commitC={commitC} upd={upd} center={center} /> : (
             <Card><Empty title="Select a part">Click a part on the canvas or in the tree to edit it.</Empty></Card>
           )}
         </div>
-      </div>
+      </Split>
+      {gen === "keyboard" && <KeyboardModal onClose={() => setGen(null)} commit={commit} />}
+      {gen === "mouse" && <MouseModal onClose={() => setGen(null)} commit={commit} />}
+      {gen === "tablet" && <TabletModal onClose={() => setGen(null)} commit={commit} />}
     </div>
   );
 }
@@ -358,8 +390,20 @@ function Properties({ c, preset, commitC, upd, center }: {
   const parent = c.parentId ? preset.components.find((x) => x.id === c.parentId) : undefined;
   const set = (fn: (x: Component) => void) => commitC(c.id, fn);
   const usedBy = preset.mappings.filter((m) => m.componentId === c.id).length;
+  const locked = isLocked(preset, c.id);
+  // X / Y in editor units: canvas space (top-level, or not following the parent's position) is centre-origin; parent space only flips Y
+  const canvasSpace = !parent || !c.inherit.position;
+  const ed = canvasSpace ? toEditor(c.x, c.y, preset.canvas) : { x: c.x, y: flipY(c.y) };
+  const setXY = (ex: number, ey: number) => set((x) => { const st = canvasSpace ? fromEditor(ex, ey, preset.canvas) : { x: ex, y: flipY(ey) }; x.x = st.x; x.y = st.y; });
+  const r2 = (v: number) => Math.round(v * 100) / 100;
   return (
-    <Card title={<input className="title-input" value={c.name} onChange={(e) => upd(c.id, (x) => { x.name = e.target.value; })} />}>
+    <Card title={<input className="title-input" value={c.name} disabled={locked} onChange={(e) => upd(c.id, (x) => { x.name = e.target.value; })} />}>
+      {locked && (
+        <div className="lock-banner"><Lock size={14} /> {c.locked ? "Locked: it stays visible but can't be moved or edited." : "Locked by a parent group."}
+          {c.locked && <button className="btn small ghost" onClick={() => commitC(c.id, (x) => { x.locked = false; })}><Unlock size={13} /> Unlock</button>}
+        </div>
+      )}
+      <fieldset className="plain" disabled={locked}>
       <div className="grid2">
         <Field label="Type">
           <input list="hs-comp-types" value={c.type} onChange={(e) => upd(c.id, (x) => { x.type = e.target.value; })} />
@@ -383,9 +427,9 @@ function Properties({ c, preset, commitC, upd, center }: {
 
       <h4 className="mt">Transform</h4>
       <div className="grid3">
-        <Field label="X" hint={parent ? "in the parent's space" : undefined}><NumberInput value={c.x} onChange={(v) => set((x) => { x.x = v; })} /></Field>
-        <Field label="Y"><NumberInput value={c.y} onChange={(v) => set((x) => { x.y = v; })} /></Field>
-        <Field label="Rotation"><NumberInput value={c.rotation} suffix="°" onChange={(v) => set((x) => { x.rotation = v; })} /></Field>
+        <Field label="X" hint={canvasSpace ? "0 = canvas centre, + right" : "in the parent's space, + right"}><NumberInput value={r2(ed.x)} onChange={(v) => setXY(v, ed.y)} /></Field>
+        <Field label="Y" hint={canvasSpace ? "0 = canvas centre, + up" : "+ up"}><NumberInput value={r2(ed.y)} onChange={(v) => setXY(ed.x, v)} /></Field>
+        <Field label="Rotation" hint="+ clockwise"><NumberInput value={c.rotation} suffix="°" onChange={(v) => set((x) => { x.rotation = v; })} /></Field>
       </div>
       <div className="grid3">
         <Field label="Scale X"><NumberInput value={c.scaleX} step={0.05} onChange={(v) => set((x) => { x.scaleX = v || 0.01; if (linkScale) x.scaleY = Math.sign(x.scaleY || 1) * Math.abs(v || 0.01); })} /></Field>
@@ -402,8 +446,9 @@ function Properties({ c, preset, commitC, upd, center }: {
       <div className="grid3">
         <Field label="Opacity"><NumberInput value={c.opacity} step={0.05} min={0} max={1} onChange={(v) => set((x) => { x.opacity = v; })} /></Field>
         <Field label="Pivot X" hint="from art centre"><NumberInput value={c.pivotX} onChange={(v) => set((x) => { x.pivotX = v; })} /></Field>
-        <Field label="Pivot Y"><NumberInput value={c.pivotY} onChange={(v) => set((x) => { x.pivotY = v; })} /></Field>
+        <Field label="Pivot Y" hint="+ up"><NumberInput value={flipY(c.pivotY)} onChange={(v) => set((x) => { x.pivotY = flipY(v); })} /></Field>
       </div>
+      <DepthSection c={c} preset={preset} set={set} upd={upd} />
 
       {parent && (
         <>
@@ -430,13 +475,67 @@ function Properties({ c, preset, commitC, upd, center }: {
         <div key={a.id} className="row gap">
           <input className="grow" value={a.name} onChange={(e) => upd(c.id, (x) => { x.attachPoints[i].name = e.target.value; })} />
           <NumberInput value={a.x} width={70} onChange={(v) => set((x) => { x.attachPoints[i].x = v; })} />
-          <NumberInput value={a.y} width={70} onChange={(v) => set((x) => { x.attachPoints[i].y = v; })} />
+          <NumberInput value={flipY(a.y)} width={70} onChange={(v) => set((x) => { x.attachPoints[i].y = flipY(v); })} />
           <button className="icon-btn small" title="Remove point" onClick={() => set((x) => { x.attachPoints.splice(i, 1); })}><Trash2 size={13} /></button>
         </div>
       ))}
       <BindingList c={c} preset={preset} set={set} />
       <LabelSection c={c} set={set} />
       <p className="hint">{usedBy ? `${usedBy} mapping(s) animate this part.` : "No mappings target this part yet (Input Mapping / Art States)."}</p>
+      </fieldset>
     </Card>
+  );
+}
+
+/** Z depth + perspective: simulated distance from the viewer, shown as size. Never changes draw order. */
+function DepthSection({ c, preset, set, upd }: { c: Component; preset: Preset; set: (fn: (x: Component) => void) => void; upd: (id: string, fn: (c: Component) => void) => void }) {
+  const [open, setOpen] = useState(false);
+  const d = c.depth;
+  // world depth at rest: the parents' Z adds up when the part follows their position
+  const idx = indexRig(preset.components);
+  const wz = computeWorlds(idx).get(c.id)?.z ?? c.z;
+  const size = depthScale(d, wz);
+  const setD = (fn: (x: Component["depth"]) => void) => set((x) => fn(x.depth));
+  return (
+    <>
+      <div className="layers-head">
+        <h4 title="+Z = toward the viewer">Depth (Z) <span className="hint">size ×{size.toFixed(2)}</span></h4>
+        <button className="btn small ghost" onClick={() => setOpen((o) => !o)}>{open ? "Hide perspective" : "Perspective…"}</button>
+      </div>
+      <div className="row gap wrap">
+        <Field label="Z" hint="+ toward you"><NumberInput value={c.z} step={10} width={90} onChange={(v) => set((x) => { x.z = v; })} /></Field>
+        <div className="field grow" style={{ minWidth: 140 }}><span className="field-label">&nbsp;</span>
+          <Slider min={-800} max={800} step={5} value={Math.max(-800, Math.min(800, c.z))} format={(v) => `${v}`} onChange={(v) => upd(c.id, (x) => { x.z = v; })} />
+        </div>
+        <div className="field"><span className="field-label">&nbsp;</span>
+          <div className="row tight">
+            <button className="icon-btn small" title="Further away (−10, Shift-click −100)" onClick={(e) => set((x) => { x.z -= e.shiftKey ? 100 : 10; })}>−</button>
+            <button className="icon-btn small" title="Closer (+10, Shift-click +100)" onClick={(e) => set((x) => { x.z += e.shiftKey ? 100 : 10; })}>+</button>
+            <button className="btn small ghost" disabled={c.z === d.neutral} title="Back to the neutral depth (its own scale)" onClick={() => set((x) => { x.z = x.depth.neutral; })}>Reset</button>
+          </div>
+        </div>
+      </div>
+      {open && (
+        <>
+          <div className="grid2">
+            <Field label="Strength" hint="0 = Z never resizes"><NumberInput value={d.strength} step={0.1} min={0} max={10} onChange={(v) => setD((x) => { x.strength = v; })} /></Field>
+            <Field label="Neutral depth" hint="Z at its own size"><NumberInput value={d.neutral} step={10} onChange={(v) => setD((x) => { x.neutral = v; })} /></Field>
+          </div>
+          <div className="grid2">
+            <Field label="Min size" hint="farthest"><NumberInput value={d.minScale} step={0.05} min={0.01} max={1} suffix="×" onChange={(v) => setD((x) => { x.minScale = Math.min(1, Math.max(0.01, v)); })} /></Field>
+            <Field label="Max size" hint="closest"><NumberInput value={d.maxScale} step={0.05} min={1} max={100} suffix="×" onChange={(v) => setD((x) => { x.maxScale = Math.max(1, v); })} /></Field>
+          </div>
+          <div className="row gap wrap">
+            <Field label="Curve">
+              <Select value={d.curve} onChange={(v) => setD((x) => { x.curve = v; })} options={[{ value: "perspective", label: "Perspective" }, { value: "linear", label: "Linear" }]} />
+            </Field>
+            <div className="field"><span className="field-label">&nbsp;</span>
+              <button className="btn small ghost" onClick={() => setD((x) => Object.assign(x, { neutral: 0, strength: 1, minScale: 0.5, maxScale: 2, curve: "perspective" }))}>Default perspective</button>
+            </div>
+          </div>
+          <p className="hint">With the default perspective, Z +200 shows a part at 1.25× and Z −333 at 0.75×. Children move and scale with their parent's depth, plus their own Z. Depth never changes which parts draw in front: use the tree order for that.</p>
+        </>
+      )}
+    </>
   );
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Copy, Crosshair, Ruler } from "lucide-react";
-import { canvasPoint, rulerStep } from "../../shared/canvasCoords";
+import { canvasPoint, rulerStep, toEditor } from "../../shared/canvasCoords";
 import { useStore } from "../store";
 
 /** Ruler strip thickness (px); the preview content is inset by this when the ruler is on (see .preview.with-ruler). */
@@ -51,11 +51,11 @@ export function useCanvasTools(root: React.RefObject<HTMLDivElement | null>, sta
 
   const copy = useCallback((what: "xy" | "x" | "y") => {
     const p = posRef.current;
-    if (!p) return;
-    const x = Math.round(p.x), y = Math.round(p.y);
+    if (!p || !canvas) return;
+    const e = toEditor(p.x, p.y, canvas), x = Math.round(e.x), y = Math.round(e.y);
     const text = what === "xy" ? `X: ${x}, Y: ${y}` : String(what === "x" ? x : y);
     navigator.clipboard.writeText(text).then(() => toast(`Copied ${text}`, "success"), () => toast("Could not copy to the clipboard", "error"));
-  }, [toast]);
+  }, [toast, canvas]);
 
   // C while hovering the canvas copies "X: …, Y: …"
   useEffect(() => {
@@ -81,6 +81,7 @@ export function useCanvasTools(root: React.RefObject<HTMLDivElement | null>, sta
     onPointerLeave: () => setHover(false),
   };
 
+  const ed = pos && canvas ? toEditor(pos.x, pos.y, canvas) : null;
   const overlay = canvas && fit ? (
     <>
       {prefs.ruler && <Rulers fit={fit} canvas={canvas} pos={hover ? pos : null} />}
@@ -88,12 +89,12 @@ export function useCanvasTools(root: React.RefObject<HTMLDivElement | null>, sta
         <div className="canvas-crosshair" aria-hidden>
           <div className="ch-v" style={{ left: fit.ox + pos.x * fit.k }} />
           <div className="ch-h" style={{ top: fit.oy + pos.y * fit.k }} />
-          <div className="ch-label" style={{ left: fit.ox + pos.x * fit.k + 12, top: fit.oy + pos.y * fit.k + 12 }}>{Math.round(pos.x)}, {Math.round(pos.y)}</div>
+          <div className="ch-label" style={{ left: fit.ox + pos.x * fit.k + 12, top: fit.oy + pos.y * fit.k + 12 }}>{Math.round(ed!.x)}, {Math.round(ed!.y)}</div>
         </div>
       )}
       <div className="canvas-tools-bar" onPointerDown={(e) => e.stopPropagation()}>
-        <span className={`ct-xy ${hover ? "" : "stale"}`} title={hover ? "Cursor position in canvas pixels (origin: top-left)" : "Last position over the canvas"}>
-          X: <b>{pos ? Math.round(pos.x) : "–"}</b> Y: <b>{pos ? Math.round(pos.y) : "–"}</b> px
+        <span className={`ct-xy ${hover ? "" : "stale"}`} title={hover ? "Cursor position in canvas pixels: (0, 0) is the canvas centre, +X right, +Y up" : "Last position over the canvas"}>
+          X: <b>{ed ? Math.round(ed.x) : "–"}</b> Y: <b>{ed ? Math.round(ed.y) : "–"}</b> px
         </span>
         <button className="icon-btn small" disabled={!pos} title="Copy “X: …, Y: …” (or press C while hovering the canvas)" onClick={() => copy("xy")}><Copy size={13} /></button>
         <button className="icon-btn small ct-axis" disabled={!pos} title="Copy X only" onClick={() => copy("x")}>X</button>
@@ -110,9 +111,11 @@ export function useCanvasTools(root: React.RefObject<HTMLDivElement | null>, sta
 
 function Rulers({ fit, canvas, pos }: { fit: Fit; canvas: { width: number; height: number }; pos: { x: number; y: number } | null }) {
   const { major, minor } = rulerStep(fit.k);
-  const ticks = (len: number) => {
-    const out: { v: number; major: boolean }[] = [];
-    for (let v = 0; v <= len; v += minor) out.push({ v, major: v % major === 0 });
+  // ticks at canvas px `v`, labelled in editor units (0 at the centre, +Y up)
+  const ticks = (len: number, up: boolean) => {
+    const out: { v: number; label: number; major: boolean }[] = [];
+    const half = len / 2;
+    for (let u = -Math.floor(half / minor) * minor; u <= half; u += minor) out.push({ v: half + u, label: up ? -u : u, major: u % major === 0 });
     return out;
   };
   // strips start after the corner square; positions are in the preview's own pixels
@@ -120,16 +123,16 @@ function Rulers({ fit, canvas, pos }: { fit: Fit; canvas: { width: number; heigh
   return (
     <div className="canvas-rulers" aria-hidden>
       <svg className="ruler-h" height={RULER}>
-        {ticks(canvas.width).map(({ v, major: M }) => {
+        {ticks(canvas.width, false).map(({ v, label, major: M }) => {
           const x = x0 + v * fit.k;
-          return <g key={v}><line x1={x} x2={x} y1={M ? 0 : RULER * 0.6} y2={RULER} />{M && <text x={x + 3} y={10}>{v}</text>}</g>;
+          return <g key={v}><line x1={x} x2={x} y1={M ? 0 : RULER * 0.6} y2={RULER} />{M && <text x={x + 3} y={10}>{label}</text>}</g>;
         })}
         {pos && <line className="ruler-pos" x1={x0 + pos.x * fit.k} x2={x0 + pos.x * fit.k} y1={0} y2={RULER} />}
       </svg>
       <svg className="ruler-v" width={RULER}>
-        {ticks(canvas.height).map(({ v, major: M }) => {
+        {ticks(canvas.height, true).map(({ v, label, major: M }) => {
           const y = y0 + v * fit.k;
-          return <g key={v}><line y1={y} y2={y} x1={M ? 0 : RULER * 0.6} x2={RULER} />{M && <text x={13} y={y + 3} textAnchor="end" transform={`rotate(-90 13 ${y + 3})`}>{v}</text>}</g>;
+          return <g key={v}><line y1={y} y2={y} x1={M ? 0 : RULER * 0.6} x2={RULER} />{M && <text x={13} y={y + 3} textAnchor="end" transform={`rotate(-90 13 ${y + 3})`}>{label}</text>}</g>;
         })}
         {pos && <line className="ruler-pos" y1={y0 + pos.y * fit.k} y2={y0 + pos.y * fit.k} x1={0} x2={RULER} />}
       </svg>

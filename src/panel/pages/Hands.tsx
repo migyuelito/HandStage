@@ -10,6 +10,8 @@ import { Card, ConfirmButton, Empty, Field, KeyCapture, Modal, NumberInput, Sele
 import { Preview } from "../components/Preview";
 import { VirtualKeyboard } from "../components/VirtualKeyboard";
 import { useStore } from "../store";
+import { Split } from "../workspace";
+import { flipY, fromEditor, toEditor } from "../../shared/canvasCoords";
 
 /** Keyboard zones + hand-to-device routing (hands, anchors, rules) for the live view. */
 export function HandsPage() {
@@ -26,7 +28,7 @@ export function HandsPage() {
         <button className="btn ghost" onClick={() => setPage("layout")}>Open Rig Editor</button>
       </div>
       <ZoneEditor />
-      <div className="hands-layout">
+      <Split id="hands" fill panes={[{ min: 380 }, { size: 460, min: 320, max: 1100 }]}>
         <div className="col">
           {preset.hands.length === 0 && (
             <Card><Empty icon={<Hand size={28} />} title="No routed hands in this view">Pick the part that is your hand (e.g. the right paw group). Everything attached to it travels with it.</Empty></Card>
@@ -43,7 +45,7 @@ export function HandsPage() {
         <div className="col hands-side">
           <TestPanel renderer={renderer} setRenderer={setRenderer} />
         </div>
-      </div>
+      </Split>
     </div>
   );
 }
@@ -299,8 +301,8 @@ function AnchorRow({ hand, a, preset, renderer }: { hand: HandDef; a: Anchor; pr
       </div>
       {missing && <div className="banner warn small">The part this anchor was attached to no longer exists, so the hand uses its own Rig Editor position. Choose a new target.</div>}
       <div className="grid4">
-        <Field label="X" hint={a.on === "canvas" ? "canvas px" : a.on === "rest" ? "added to the hand's X" : "in the part's space"}><NumberInput value={a.x} onChange={(v) => ua((x) => { x.x = v; })} /></Field>
-        <Field label="Y"><NumberInput value={a.y} onChange={(v) => ua((x) => { x.y = v; })} /></Field>
+        <Field label="X" hint={a.on === "canvas" ? "0 = canvas centre, + right" : a.on === "rest" ? "added to the hand's X" : "in the part's space"}><NumberInput value={a.on === "canvas" ? toEditor(a.x, a.y, preset.canvas).x : a.x} onChange={(v) => ua((x) => { x.x = x.on === "canvas" ? fromEditor(v, 0, preset.canvas).x : v; })} /></Field>
+        <Field label="Y" hint="+ up"><NumberInput value={a.on === "canvas" ? toEditor(a.x, a.y, preset.canvas).y : flipY(a.y)} onChange={(v) => ua((x) => { x.y = x.on === "canvas" ? fromEditor(0, v, preset.canvas).y : flipY(v); })} /></Field>
         <Field label="Rotation" hint="added to the hand's"><NumberInput value={a.rotation} suffix="°" onChange={(v) => ua((x) => { x.rotation = v; })} /></Field>
         <Field label="Scale" hint="times the hand's"><NumberInput value={scale} step={0.05} min={0.01} onChange={(v) => ua((x) => { const n = Math.max(0.01, Math.abs(v)); x.scaleX = Math.sign(x.scaleX || 1) * n; x.scaleY = Math.sign(x.scaleY || 1) * n; })} /></Field>
       </div>

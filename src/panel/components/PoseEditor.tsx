@@ -7,6 +7,7 @@ import { FacingField } from "./DeviceTools";
 import { useStore } from "../store";
 import { AssetPicker } from "./AssetPicker";
 import { Card, ConfirmButton, Empty, Field, Modal, NumberInput, Select, Toggle } from "./ui";
+import { flipY } from "../../shared/canvasCoords";
 
 /**
  * Pose editor (inside the Rig Editor). Poses are captured from the canvas:
@@ -66,7 +67,7 @@ export function PoseEditor({ commit, editing, setEditing }: { commit: (fn: (p: P
                       <strong className="hint">{idx.byId.has(e.componentId) ? componentPath(idx, e.componentId) : "Missing part!"}</strong>
                       <div className="grid4">
                         <NumberInput value={+e.dx.toFixed(2)} onChange={(v) => set((x) => { x.dx = v; })} />
-                        <NumberInput value={+e.dy.toFixed(2)} onChange={(v) => set((x) => { x.dy = v; })} />
+                        <NumberInput value={flipY(+e.dy.toFixed(2))} onChange={(v) => set((x) => { x.dy = flipY(v); })} />
                         <NumberInput value={+e.rotation.toFixed(2)} suffix="°" onChange={(v) => set((x) => { x.rotation = v; })} />
                         <NumberInput value={+e.scale.toFixed(3)} step={0.05} min={0.01} onChange={(v) => set((x) => { x.scale = v; })} />
                       </div>

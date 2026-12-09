@@ -140,7 +140,7 @@ export function generateTablet(p: Preset, opts: TabletOptions = {}): { group: st
   // the stylus origin is the nib: it follows the pen across the drawing area
   const stylus = addComponent(p, {
     name: "Stylus", type: "stylus", parentId: group.id,
-    follow: { enabled: true, source: "pen", rangeX: w / 2, rangeY: h / 2, rotate: 0, invertX: false, invertY: (opts.facing ?? "across") === "across", tilt: 0.5, pressure: 3 },
+    follow: { enabled: true, source: "pen", xNeg: w / 2, xPos: w / 2, yNeg: h / 2, yPos: h / 2, zNeg: 100, zPos: 100, zSource: "none", invertZ: false, rotate: 0, invertX: false, invertY: (opts.facing ?? "across") === "across", tilt: 0.5, pressure: 3 },
   });
   const pen = addComponent(p, {
     name: "Pen", type: "pen", parentId: stylus.id, assetId: art.pen ?? null, rotation: 20,

@@ -6,8 +6,8 @@ import type {
 } from "./types";
 import { repairParents } from "./rig";
 
-/** Current preset format: 3 = anchors with targets (R2), 4 = a list of bindings per part (R5). */
-export const SCHEMA_VERSION = 4;
+/** Current preset format: 3 = anchors with targets (R2), 4 = a list of bindings per part (R5), 5 = Z depth + six-direction follow ranges. */
+export const SCHEMA_VERSION = 5;
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -92,6 +92,8 @@ export function normalizeComponent(c: any, scrollMs = 260): Component {
   const x = num(o.x, 0), y = num(o.y, 0), rotation = num(o.rotation, 0, -3600, 3600);
   const scaleX = scaleNum(o.scaleX, 1), scaleY = scaleNum(o.scaleY, 1);
   const h = obj(o.home);
+  const dp = obj(o.depth);
+  const minScale = num(dp.minScale, 0.5, 0.01, 1);
   return {
     id,
     name: str(o.name, "Component"),
@@ -102,6 +104,15 @@ export function normalizeComponent(c: any, scrollMs = 260): Component {
     locked: bool(o.locked, false),
     assetId: strOrNull(o.assetId),
     x, y, rotation, scaleX, scaleY,
+    // depth (v5): absent in older presets = Z 0 at the neutral depth, so nothing changes size
+    z: num(o.z, 0, -100000, 100000),
+    depth: {
+      neutral: num(dp.neutral, 0, -100000, 100000),
+      strength: num(dp.strength, 1, 0, 10),
+      minScale,
+      maxScale: num(dp.maxScale, 2, Math.max(1, minScale), 100),
+      curve: dp.curve === "linear" ? "linear" : "perspective",
+    },
     opacity: num(o.opacity, 1, 0, 1),
     pivotX: num(o.pivotX, 0),
     pivotY: num(o.pivotY, 0),
@@ -113,8 +124,15 @@ export function normalizeComponent(c: any, scrollMs = 260): Component {
     home: { x: num(h.x, x), y: num(h.y, y), rotation: num(h.rotation, rotation), scaleX: scaleNum(h.scaleX, scaleX), scaleY: scaleNum(h.scaleY, scaleY) },
     follow: {
       enabled: bool(f.enabled, false),
-      rangeX: num(f.rangeX, 40, 0, 5000),
-      rangeY: num(f.rangeY, 25, 0, 5000),
+      // v5 split each range into its two directions; older presets used one range both ways
+      xNeg: num(f.xNeg, num(f.rangeX, 40, 0, 5000), 0, 5000),
+      xPos: num(f.xPos, num(f.rangeX, 40, 0, 5000), 0, 5000),
+      yNeg: num(f.yNeg, num(f.rangeY, 25, 0, 5000), 0, 5000),
+      yPos: num(f.yPos, num(f.rangeY, 25, 0, 5000), 0, 5000),
+      zNeg: num(f.zNeg, 100, 0, 100000),
+      zPos: num(f.zPos, 100, 0, 100000),
+      zSource: ["cursorY", "cursorX", "penPressure"].includes(f.zSource) ? f.zSource : "none",
+      invertZ: bool(f.invertZ, false),
       rotate: num(f.rotate, 0, -90, 90),
       invertX: bool(f.invertX, false),
       invertY: bool(f.invertY, false),

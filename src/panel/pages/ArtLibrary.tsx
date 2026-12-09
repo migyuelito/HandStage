@@ -8,6 +8,7 @@ import { artBase, useStore } from "../store";
 import { assetUrl } from "../../shared/renderer";
 import type { Asset, Library, Preset } from "../../shared/types";
 import { componentOptions } from "../../shared/rig";
+import { Split } from "../workspace";
 
 const IMAGE_FILTER = [{ name: "Images", extensions: ["png", "webp", "gif", "svg", "jpg", "jpeg", "apng"] }];
 
@@ -80,7 +81,7 @@ export function ArtLibrary() {
         </div>
       </div>
 
-      <div className="lib-layout">
+      <Split id="library" fill panes={[{ min: 360 }, { size: 340, min: 260, max: 900 }]}>
         <div className="col">
           <div className="toolbar">
             <span className="search"><Search size={15} /><input placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} /></span>
@@ -148,7 +149,7 @@ export function ArtLibrary() {
             <Card><Empty icon={<ImagePlus size={30} />} title="Select an image">Click artwork to preview, rename, categorise and assign it. Ctrl+click to select several.</Empty></Card>
           )}
         </div>
-      </div>
+      </Split>
 
       {framesModal && <FramesModal cats={cats} colls={colls} onClose={() => setFramesModal(false)} />}
       {catModal && <CategoriesModal library={library} onClose={() => setCatModal(false)} />}
